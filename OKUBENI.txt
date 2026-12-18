@@ -1,0 +1,43 @@
+MAIL EXPORT — MBOX FİLTRELEYİCİ  v1.0.0  (Windows)
+====================================================
+
+Kurulum gerekmez! "MailExport.exe" dosyasına çift tıklayın.
+
+NE YAPAR?
+Büyük .mbox arşivlerini (16 GB+) tarar; size GELEN ve sizden GİDEN mailleri
+liste hâlinde (Excel, CSV, HTML) ve isteğe bağlı olarak .eml / .mbox dosyaları
+olarak toplar. Python veya başka bir program gerekmez.
+
+KULLANIM
+1. MailExport.exe'ye çift tıklayın.
+2. "MBOX dosyası" → "Gözat..." (veya "Arşivi bul") ile arşivinizi seçin.
+   Alternatif: .mbox dosyasını MailExport.exe üzerine sürükleyip bırakın.
+3. "E-posta adreslerim" kutusuna kendi adres(ler)inizi yazın.
+   Emin değilseniz "Adreslerimi bul (arşivden)" düğmesine basın; arşivde en sık
+   geçen adresler sayılarıyla listelenir, size ait olanları işaretleyin.
+4. "Çıktı klasörü"nü seçin (varsayılan: exe'nin yanındaki "cikti" klasörü).
+5. "Filtrelemeyi Başlat" düğmesine basın.
+   Sadece liste istiyorsanız ".eml dosyaları" ve "filtrelenmis.mbox" kutularını
+   kaldırın — çok daha hızlıdır (15 GB arşiv ≈ 40 saniye).
+
+ÇIKTILAR (cikti klasöründe)
+- liste.xlsx          Excel listesi: Tarih, Yön, Kimden, Kime, Cc, Konu, Etiketler, Boyut, Message-ID
+- index.csv           aynı liste CSV olarak (Excel uyumlu)
+- index.html          tarayıcıda aranabilir/filtrelenebilir web listesi
+- rapor.txt           sayısal özet + arşivde en sık görülen adresler
+- eml/                (isteğe bağlı) her mail ayrı .eml dosyası — Outlook/Thunderbird ile açılır
+- filtrelenmis.mbox   (isteğe bağlı) yalnız eşleşenlerden oluşan tek arşiv — Thunderbird'e içe aktarılabilir
+
+NELER "BENİM MAİLİM" SAYILIR?
+- Giden : From/Sender adresi sizinkiyle eşleşen mailler (gönderen sizseniz her zaman "giden").
+- Gelen : To, Cc, Bcc, Delivered-To, X-Original-To, X-Envelope-To, Envelope-To,
+          X-Delivered-To, Apparently-To başlıklarından birinde adresiniz geçen mailler.
+- Karşılaştırma: büyük/küçük harf ve +etiket farkı yok sayılır; Gmail'de noktalar yok sayılır.
+- Aynı Message-ID'ye sahip yinelenen mesajlar bir kez listelenir.
+
+NOTLAR
+- Ayarlarınız exe'nin yanındaki ayarlar.json dosyasına kaydedilir (exe klasörü
+  yazılamıyorsa %APPDATA%\MailExport altına).
+- İşlem sırasında "İptal" ile durdurulabilir; o ana kadar yazılan çıktılar klasörde kalır.
+- Kaynak kod, komut satırı ve lisans: https://github.com/cengi7/Mail-Mbox-Exporter
+- Lisans: MIT (LICENSE dosyasına bakın)

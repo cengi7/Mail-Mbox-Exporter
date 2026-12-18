@@ -5,6 +5,8 @@
 İlk sürüm.
 
 ### Özellikler
+- **Windows için tek dosya `MailExport.exe`** (PyInstaller ile derlendi, Python kurulumu gerektirmez;
+  ikon ve sürüm bilgisi gömülü, taşınabilir, `--selftest` destekli).
 - 16 GB+ `.mbox` arşivlerini belleğe yüklemeden, 8 MB'lık parçalar hâlinde akış (streaming) tarama.
 - Yalnızca başlık ayrıştırma (gövdeye dokunmaz) — gerçek ölçüm: 15,3 GB arşiv, 14.048 mesaj, **39 sn (~320 MB/sn)**.
 - Gelen/giden sınıflandırması:

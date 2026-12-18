@@ -3,7 +3,14 @@
 16 GB gibi çok büyük `.mbox` arşivlerini belleğe yüklemeden tarar ve **içinde kendi
 e-posta adreslerinizin geçtiği mesajları** (gönderdiğiniz + size gelen) ayıklar.
 
-## Nasıl çalıştırılır?
+## İndir ve çalıştır (Python gerekmez)
+
+👉 **[Son sürümü indir](https://github.com/cengi7/Mail-Mbox-Exporter/releases/latest)** → `MailExport-v1.0.0-win64.zip` içindeki
+**`MailExport.exe`** dosyasına çift tıklayın. Kurulum yoktur; taşınabilir tek dosyadır.
+`.mbox` dosyanızı doğrudan `MailExport.exe` üzerine sürükleyip bırakabilirsiniz.
+Ayrıntılı adımlar `OKUBENI.txt` içinde.
+
+## Kaynaktan çalıştırma (geliştiriciler için)
 
 1. `MailExport.bat` dosyasına **çift tıklayın** (grafik arayüz açılır).
 2. **MBOX dosyası:** Gözat ile arşiv dosyanızı seçin.
@@ -110,14 +117,30 @@ CRLF satır sonlarını, Gmail nokta/`+etiket` eşleşmesini, Türkçe `İ/ı` n
 yinelenen Message-ID atmayı, tarihsiz mesajları, iptali, `.xlsx` geçerliliğini ve adres
 önerisini kapsar.
 
+## .exe derleme (geliştiriciler için)
+
+```bat
+python -m pip install pyinstaller
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name MailExport ^
+  --icon assets/mail.ico --add-data "assets/mail.ico;." ^
+  --version-file assets/version_info.txt --distpath dist --workpath build/work --specpath build mbox_filter_gui.py
+dist\MailExport.exe --selftest
+```
+
+`--selftest` arayüz açmadan motoru küçük bir örnekle dener (çıkış kodu 0 = başarılı).
+`.exe` taşınabilirdir: ayarlarını yanındaki `ayarlar.json` dosyasına yazar
+(klasör yazılamıyorsa `%APPDATA%\MailExport`).
+
 ## Dosyalar
 
 ```
 Mail-Mbox-Exporter/
 ├── MailExport.bat            çift tıkla başlatıcı (.mbox sürükleyip bırakılabilir)
 ├── mbox_filter.py            çekirdek motor + komut satırı (tek dosya, bağımlılık yok)
-├── mbox_filter_gui.py        grafik arayüz (Tkinter)
+├── mbox_filter_gui.py        grafik arayüz (Tkinter) — .exe giriş noktası
+├── assets/                   uygulama ikonu ve Windows sürüm bilgisi
 ├── tests/test_mbox_filter.py birim testleri
+├── OKUBENI.txt               .exe kullanıcıları için hızlı kılavuz (sürüm paketine eklenir)
 ├── README.md                 bu kılavuz
 ├── CHANGELOG.md              sürüm notları
 └── LICENSE                   MIT

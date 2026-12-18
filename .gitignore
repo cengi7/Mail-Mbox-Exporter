@@ -16,3 +16,9 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Derleme çıktıları (release varlıkları GitHub Releases'e yüklenir)
+build/
+dist/
+dist_release/
+*.spec

@@ -19,10 +19,46 @@ from tkinter.scrolledtext import ScrolledText
 
 import mbox_filter
 
-APP_TITLE = "Mail Export — MBOX Filtreleyici"
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-SETTINGS_PATH = os.path.join(SCRIPT_DIR, "ayarlar.json")
-DEFAULT_OUT = os.path.join(SCRIPT_DIR, "cikti")
+APP_VERSION = "1.0.0"
+APP_TITLE = "Mail Export — MBOX Filtreleyici  v%s" % APP_VERSION
+FROZEN = getattr(sys, "frozen", False)
+
+if FROZEN:
+    # PyInstaller .exe: çalıştırılabilir dosyanın bulunduğu klasör
+    APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
+    RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
+else:
+    APP_DIR = os.path.dirname(os.path.abspath(__file__))
+    RES_DIR = APP_DIR
+SCRIPT_DIR = APP_DIR
+
+
+def resource_path(name):
+    return os.path.join(RES_DIR, name)
+
+
+def _writable_dir(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+        probe = os.path.join(path, ".yazma_testi.tmp")
+        with open(probe, "w") as f:
+            f.write("x")
+        os.remove(probe)
+        return True
+    except Exception:
+        return False
+
+
+# Ayarlar ve varsayılan çıktı: exe/script klasörü yazılabilirse orada (taşınabilir),
+# değilse (ör. Program Files) %APPDATA%\MailExport altında tutulur.
+if _writable_dir(APP_DIR):
+    DATA_DIR = APP_DIR
+else:
+    DATA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "MailExport")
+    os.makedirs(DATA_DIR, exist_ok=True)
+
+SETTINGS_PATH = os.path.join(DATA_DIR, "ayarlar.json")
+DEFAULT_OUT = os.path.join(DATA_DIR, "cikti")
 
 
 def human_size(n):
@@ -54,6 +90,12 @@ class App(tk.Tk):
         try:
             ttk.Style(self).theme_use("vista")
         except tk.TclError:
+            pass
+        try:
+            ico = resource_path("mail.ico")
+            if os.path.isfile(ico):
+                self.iconbitmap(default=ico)
+        except Exception:
             pass
 
         self._running = False
@@ -535,7 +577,34 @@ class App(tk.Tk):
         self.destroy()
 
 
+def _selftest():
+    """--selftest: arayüz açmadan motoru küçük bir örnekle dener (paket doğrulaması)."""
+    import shutil
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="mailexport_selftest_")
+    try:
+        m = os.path.join(tmp, "t.mbox")
+        with open(m, "wb") as f:
+            f.write(b"From a@b.com Mon Jan  3 09:30:00 2022\n"
+                    b"From: Ali <ali@foo.com>\nTo: cengiz@example.com\nSubject: test\n"
+                    b"Date: Mon, 3 Jan 2022 09:30:00 +0000\nMessage-ID: <s1@x>\n\nbody\n\n")
+        out = os.path.join(tmp, "out")
+        st = mbox_filter.filter_mbox(m, ["cengiz@example.com"], out,
+                                     formats=("eml", "mbox", "xlsx", "html"),
+                                     progress=lambda i: None)
+        ok = (st.unique == 1 and st.received == 1
+              and os.path.isfile(os.path.join(out, "liste.xlsx"))
+              and os.path.isfile(os.path.join(out, "index.html")))
+        return 0 if ok else 2
+    except Exception:
+        return 3
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
+    if "--selftest" in sys.argv:
+        sys.exit(_selftest())
     # Yüksek DPI ekranlarda net görünüm (Windows)
     if sys.platform == "win32":
         try:
