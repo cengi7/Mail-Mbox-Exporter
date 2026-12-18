@@ -10,6 +10,13 @@ e-posta adreslerinizin geçtiği mesajları** (gönderdiğiniz + size gelen) ay�
 `.mbox` dosyanızı doğrudan `MailExport.exe` üzerine sürükleyip bırakabilirsiniz.
 Ayrıntılı adımlar `OKUBENI.txt` içinde.
 
+> **Windows SmartScreen uyarısı ("Windows korumalı bilgisayarınızı korudu") çıkarsa:**
+> `.exe` kod imzalı olmadığı için Windows bunu gösterebilir. Uyarıyı hiç görmemek için:
+> **(1)** `MailExport.exe` yerine zip içindeki **`Baslat.bat`** dosyasına çift tıklayın —
+> dosyanın "internetten geldi" işaretini kendisi kaldırıp programı uyarısız açar; veya
+> **(2)** zip'i çıkarmadan önce zip'e sağ tık → **Özellikler → Engellemeyi kaldır → Tamam**.
+> Yine çıkarsa: **Daha fazla bilgi → Yine de çalıştır** (yalnızca bir kez, dosya imzasızdır).
+
 ## Kaynaktan çalıştırma (geliştiriciler için)
 
 1. `MailExport.bat` dosyasına **çift tıklayın** (grafik arayüz açılır).
@@ -135,7 +142,8 @@ dist\MailExport.exe --selftest
 
 ```
 Mail-Mbox-Exporter/
-├── MailExport.bat            çift tıkla başlatıcı (.mbox sürükleyip bırakılabilir)
+├── MailExport.bat            çift tıkla başlatıcı (.mbox sürükleyip bırakılabilir, Python gerekir)
+├── Baslat.bat                .exe paketi için başlatıcı: SmartScreen işaretini kaldırıp açar
 ├── mbox_filter.py            çekirdek motor + komut satırı (tek dosya, bağımlılık yok)
 ├── mbox_filter_gui.py        grafik arayüz (Tkinter) — .exe giriş noktası
 ├── assets/                   uygulama ikonu ve Windows sürüm bilgisi

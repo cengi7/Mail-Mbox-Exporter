@@ -3,6 +3,19 @@ MAIL EXPORT — MBOX FİLTRELEYİCİ  v1.0.0  (Windows)
 
 Kurulum gerekmez! "MailExport.exe" dosyasına çift tıklayın.
 
+WINDOWS UYARISI ÇIKARSA? ("Windows korumalı bilgisayarınızı korudu")
+İndirilen .exe dosyaları kod imzalı olmadığı için Windows ilk çalıştırmada bu uyarıyı
+gösterebilir. Uyarıyı hiç görmemek için iki kolay yol var:
+
+  1) MailExport.exe yerine "Baslat.bat" dosyasına çift tıklayın. Bu başlatıcı dosyanın
+     "internetten geldi" işaretini kendisi kaldırır ve programı uyarısız açar.
+     (Windows "Çalıştır" diye sorarsa "Çalıştır"a basın.)
+  2) Zip'i çıkarmadan önce: zip dosyasına sağ tık → Özellikler → "Engellemeyi kaldır"
+     → Tamam. Sonra zip'i çıkarın; uyarı çıkmaz.
+
+Uyarı yine de çıkarsa: "Daha fazla bilgi" → "Yine de çalıştır". Uyarı dosyanın imzasız
+olmasıyla ilgilidir, programın içeriğiyle ilgili değildir ve yalnızca bir kez çıkar.
+
 NE YAPAR?
 Büyük .mbox arşivlerini (16 GB+) tarar; size GELEN ve sizden GİDEN mailleri
 liste hâlinde (Excel, CSV, HTML) ve isteğe bağlı olarak .eml / .mbox dosyaları
