@@ -1,0 +1,18 @@
+# Çıktılar ve kişisel veriler
+cikti/
+*.mbox
+*.eml
+ayarlar.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Editör / işletim sistemi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
