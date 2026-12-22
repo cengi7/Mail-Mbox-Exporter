@@ -130,9 +130,11 @@ address suggestion.
 python -m pip install pyinstaller
 python -m PyInstaller --noconfirm --clean --onefile --windowed --name MailExport ^
   --icon assets/mail.ico --add-data "assets/mail.ico;." ^
-  --version-file assets/version_info.txt --distpath dist --workpath build/work --specpath build mbox_filter_gui.py
+  --version-file assets/version_info.txt --distpath dist --workpath build/work mbox_filter_gui.py
 dist\MailExport.exe --selftest
 ```
+
+Run these from the repository root (the generated `MailExport.spec`, `build/` and `dist/` are git-ignored).
 
 `--selftest` exercises the engine on a small sample without opening the GUI (exit code 0 = success).
 The `.exe` is portable: it writes its settings to `settings.json` next to it
