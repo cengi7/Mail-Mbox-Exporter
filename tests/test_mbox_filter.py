@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""mbox_filter.py için birim testleri — yalnızca standart kütüphane.
+"""Unit tests for mbox_filter.py — standard library only.
 
-Çalıştırma:
+Run:
     python -m unittest discover -s tests -v
-    veya:  python tests/test_mbox_filter.py
+    or:  python tests/test_mbox_filter.py
 """
 
 import os
@@ -32,7 +32,7 @@ def _raw(headers, body=b"Govde.\n"):
 
 def build_sample_mbox() -> bytes:
     msgs = []
-    # 0: giden (From = ben), kodlanmış konu, kaçırılmış >From satırı
+    # 0: sent (From = me), RFC 2047 encoded subject, escaped >From line
     msgs.append((b"cengiz@example.com Sat Jan  1 10:00:00 2022", _raw([
         b"From: Cengiz <cengiz@example.com>",
         b"To: Ali <ali@foo.com>",
@@ -40,7 +40,7 @@ def build_sample_mbox() -> bytes:
         b"Date: Sat, 1 Jan 2022 10:00:00 +0300",
         b"Message-ID: <sent-1@example.com>",
     ], b"Merhaba Ali,\n>From escaped line\nIkinci satir.\n")))
-    # 1: gelen (To = ben)
+    # 1: received (To = me)
     msgs.append((b"ali@foo.com Sat Jan  2 11:00:00 2022", _raw([
         b"From: Ali <ali@foo.com>",
         b"To: cengiz@example.com, Veli <veli@foo.com>",
@@ -49,7 +49,7 @@ def build_sample_mbox() -> bytes:
         b"Date: Sun, 2 Jan 2022 11:00:00 +0300",
         b"Message-ID: <recv-1@foo.com>",
     ], b"Cevap metni.\n")))
-    # 2: alakasız
+    # 2: unrelated
     msgs.append((b"ali@foo.com Sat Jan  2 12:00:00 2022", _raw([
         b"From: Ali <ali@foo.com>",
         b"To: Veli <veli@foo.com>",
@@ -57,7 +57,7 @@ def build_sample_mbox() -> bytes:
         b"Date: Sun, 2 Jan 2022 12:00:00 +0300",
         b"Message-ID: <other-1@foo.com>",
     ], b"x\n")))
-    # 3: gelen, e-posta listesinden; Delivered-To = ben; CRLF satır sonları
+    # 3: received via a mailing list; Delivered-To = me; CRLF line endings
     msgs.append((b"liste@lists.example.org Mon Jan  3 09:30:00 2022",
         b"From: Liste <liste@lists.example.org>\r\n"
         b"To: liste@lists.example.org\r\n"
@@ -66,7 +66,7 @@ def build_sample_mbox() -> bytes:
         b"Date: Mon, 3 Jan 2022 09:30:00 +0000\r\n"
         b"Message-ID: <list-1@lists.example.org>\r\n\r\n"
         b"Duyuru icerigi.\r\n"))
-    # 4: gelen (Bcc = ben)
+    # 4: received (Bcc = me)
     msgs.append((b"veli@foo.com Tue Jan  4 10:00:00 2022", _raw([
         b"From: Veli <veli@foo.com>",
         b"To: baskasi@foo.com",
@@ -75,7 +75,7 @@ def build_sample_mbox() -> bytes:
         b"Date: Tue, 4 Jan 2022 10:00:00 +0300",
         b"Message-ID: <bcc-1@foo.com>",
     ], b"gizli\n")))
-    # 5: yinelenen (1 ile aynı Message-ID)
+    # 5: duplicate (same Message-ID as 1)
     msgs.append((b"ali@foo.com Wed Jan  5 11:00:00 2022", _raw([
         b"From: Ali <ali@foo.com>",
         b"To: cengiz@example.com",
@@ -83,7 +83,7 @@ def build_sample_mbox() -> bytes:
         b"Date: Wed, 5 Jan 2022 11:00:00 +0300",
         b"Message-ID: <recv-1@foo.com>",
     ], b"Cevap metni.\n")))
-    # 6: Message-ID ve Date yok -> envelope tarihi kullanılmalı (giden)
+    # 6: no Message-ID and no Date -> envelope date must be used (sent)
     msgs.append((b"cengiz@example.com Thu Feb 10 08:15:00 2022", _raw([
         b"From: cengiz@example.com",
         b"To: ali@foo.com",
@@ -96,7 +96,7 @@ def build_sample_mbox() -> bytes:
 class MboxFilterTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="mbox_filter_test_")
-        self.mbox = os.path.join(self.tmp, "arsiv.mbox")
+        self.mbox = os.path.join(self.tmp, "archive.mbox")
         with open(self.mbox, "wb") as f:
             f.write(build_sample_mbox())
         self._orig_chunk = mbox_filter.CHUNK_SIZE
@@ -105,17 +105,17 @@ class MboxFilterTest(unittest.TestCase):
         mbox_filter.CHUNK_SIZE = self._orig_chunk
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    # ------------------------------------------------------------ temel akış
+    # ------------------------------------------------------------ basic flow
     def test_all_formats_and_chunk_boundaries(self):
         size = os.path.getsize(self.mbox)
         for chunk in (size, 64, 37, 8):
             mbox_filter.CHUNK_SIZE = chunk
-            out = os.path.join(self.tmp, "cikti_%d" % chunk)
+            out = os.path.join(self.tmp, "out_%d" % chunk)
             st = mbox_filter.filter_mbox(self.mbox, [ME], out,
                                          formats=("eml", "mbox", "xlsx", "html"),
                                          dedupe=True, progress=lambda i: None)
             self.assertEqual(st.total_messages, 7)
-            self.assertEqual(st.matched, 6)          # 5 tekil + 1 yinelenen
+            self.assertEqual(st.matched, 6)          # 5 unique + 1 duplicate
             self.assertEqual(st.duplicates, 1)
             self.assertEqual(st.unique, 5)
             self.assertEqual(st.sent, 2)
@@ -139,21 +139,21 @@ class MboxFilterTest(unittest.TestCase):
             self.assertTrue(any(r.startswith("eml/2022/2022-01/") for r in rels))
             self.assertTrue(any(r.startswith("eml/2022/2022-02/") for r in rels))
 
-            mbox_out = os.path.join(out, "filtrelenmis.mbox")
+            mbox_out = os.path.join(out, "filtered.mbox")
             self.assertEqual(len(list(mbox_filter.iter_messages(mbox_out))), 5)
 
             with open(os.path.join(out, "index.csv"), encoding="utf-8-sig") as f:
                 csv_txt = f.read()
-            self.assertIn("giden", csv_txt)
-            self.assertIn("gelen", csv_txt)
-            self.assertEqual(len(csv_txt.strip().splitlines()), 6)  # başlık + 5
+            self.assertIn("sent", csv_txt)
+            self.assertIn("received", csv_txt)
+            self.assertEqual(len(csv_txt.strip().splitlines()), 6)  # header + 5
 
             with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
                 self.assertIn("Mail Export", f.read())
-            with open(os.path.join(out, "rapor.txt"), encoding="utf-8") as f:
+            with open(os.path.join(out, "report.txt"), encoding="utf-8") as f:
                 rep = f.read()
-            self.assertIn("TAMAMLANDI", rep)
-            self.assertIn("en sık görülen ALICI", rep)
+            self.assertIn("COMPLETED", rep)
+            self.assertIn("Most frequent RECIPIENT", rep)
 
     # ------------------------------------------------------------------ xlsx
     def test_xlsx_is_valid_and_decodes_headers(self):
@@ -170,20 +170,20 @@ class MboxFilterTest(unittest.TestCase):
         st = mbox_filter.filter_mbox(mpath, [ME], out, formats=("xlsx",), dedupe=True,
                                      progress=lambda i: None)
         self.assertEqual(st.unique, 1)
-        xp = os.path.join(out, "liste.xlsx")
+        xp = os.path.join(out, "list.xlsx")
         z = zipfile.ZipFile(xp)
         self.assertIsNone(z.testzip())
         root = ET.fromstring(z.read("xl/worksheets/sheet1.xml"))
         rows = root.findall(".//m:sheetData/m:row", NS)
-        self.assertEqual(len(rows), 2)               # başlık + 1 veri
+        self.assertEqual(len(rows), 2)               # header + 1 data row
         texts = ["".join(t.text or "" for t in r.findall(".//m:t", NS)) for r in rows]
-        self.assertIn("Tarih", texts[0])
+        self.assertIn("Date", texts[0])
         joined = "|".join(texts)
-        self.assertIn("Test çğ", joined)             # RFC 2047 çözümü
+        self.assertIn("Test çğ", joined)             # RFC 2047 decoding
         self.assertIn("Gelen Kutusu,Önemli", joined)
-        self.assertNotIn("\x01", joined)             # geçersiz XML karakteri temizlendi
+        self.assertNotIn("\x01", joined)             # illegal XML char removed
 
-    # ------------------------------------------------- adres normalizasyonu
+    # ------------------------------------------------- address normalization
     def test_address_normalization(self):
         self.assertEqual(mbox_filter.canonical_addr("CENGİZ@Example.COM"), ME)
         self.assertEqual(mbox_filter.canonical_addr("a.b+tag@gmail.com"), "ab@gmail.com")
@@ -207,13 +207,13 @@ class MboxFilterTest(unittest.TestCase):
                                      formats=("eml",), dedupe=True, progress=lambda i: None)
         self.assertEqual(st.matched, 1)
 
-    # ------------------------------------------------------ iptal / öneri
+    # ------------------------------------------------------ cancel / suggest
     def test_cancel(self):
         class Cancelled:
             def is_set(self):
                 return True
 
-        out = os.path.join(self.tmp, "iptal")
+        out = os.path.join(self.tmp, "cancel")
         st = mbox_filter.filter_mbox(self.mbox, [ME], out, formats=("eml",),
                                      cancel=Cancelled(), progress=lambda i: None)
         self.assertTrue(st.cancelled)
@@ -222,7 +222,7 @@ class MboxFilterTest(unittest.TestCase):
     def test_scan_top_addresses(self):
         cands = mbox_filter.scan_top_addresses([self.mbox], top=5)
         self.assertEqual(cands[0]["address"], ME)
-        self.assertEqual(cands[0]["to"], 4)          # 3 tekil + 1 yinelenen
+        self.assertEqual(cands[0]["to"], 4)          # 3 unique + 1 duplicate
 
     def test_parse_address_list_multiline(self):
         self.assertEqual(mbox_filter.parse_address_list("a@b.com\nc@d.com; a@b.com"),

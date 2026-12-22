@@ -1,130 +1,130 @@
-# Mail Export — MBOX Filtreleyici
+# Mail Export — MBOX Filter
 
-16 GB gibi çok büyük `.mbox` arşivlerini belleğe yüklemeden tarar ve **içinde kendi
-e-posta adreslerinizin geçtiği mesajları** (gönderdiğiniz + size gelen) ayıklar.
+Streams through huge `.mbox` archives (16 GB+) without loading them into memory and extracts
+**the messages that mention your own e-mail addresses** (sent + received).
 
-## İndir ve çalıştır (Python gerekmez)
+## Download and run (no Python required)
 
-👉 **[Son sürümü indir](https://github.com/cengi7/Mail-Mbox-Exporter/releases/latest)** → `MailExport-v1.0.0-win64.zip` içindeki
-**`MailExport.exe`** dosyasına çift tıklayın. Kurulum yoktur; taşınabilir tek dosyadır.
-`.mbox` dosyanızı doğrudan `MailExport.exe` üzerine sürükleyip bırakabilirsiniz.
-Ayrıntılı adımlar `OKUBENI.txt` içinde.
+👉 **[Download the latest release](https://github.com/cengi7/Mail-Mbox-Exporter/releases/latest)** → double-click
+**`MailExport.exe`** inside the zip. No installation; it is a single portable file.
+You can also drag and drop your `.mbox` file straight onto `MailExport.exe`.
+Step-by-step instructions are in [`QUICKSTART.txt`](QUICKSTART.txt).
 
-> **Windows SmartScreen uyarısı ("Windows korumalı bilgisayarınızı korudu") çıkarsa:**
-> `.exe` kod imzalı olmadığı için Windows bunu gösterebilir. Uyarıyı hiç görmemek için:
-> **(1)** `MailExport.exe` yerine zip içindeki **`Baslat.bat`** dosyasına çift tıklayın —
-> dosyanın "internetten geldi" işaretini kendisi kaldırıp programı uyarısız açar; veya
-> **(2)** zip'i çıkarmadan önce zip'e sağ tık → **Özellikler → Engellemeyi kaldır → Tamam**.
-> Yine çıkarsa: **Daha fazla bilgi → Yine de çalıştır** (yalnızca bir kez, dosya imzasızdır).
+> **If Windows SmartScreen warns you ("Windows protected your PC"):**
+> `.exe` is not code-signed, so Windows may show this warning. To avoid it completely:
+> **(1)** double-click **`Start.bat`** in the zip instead of `MailExport.exe` — it clears the
+> "downloaded from the internet" mark for you and launches the app without any warning; or
+> **(2)** before extracting, right-click the zip → **Properties → Unblock → OK**.
+> If the warning still appears: **More info → Run anyway** (it is shown once because the file is unsigned).
 
-## Kaynaktan çalıştırma (geliştiriciler için)
+## Run from source (for developers)
 
-1. `MailExport.bat` dosyasına **çift tıklayın** (grafik arayüz açılır).
-2. **MBOX dosyası:** Gözat ile arşiv dosyanızı seçin.
-3. **E-posta adreslerim:** Size ait tüm adresleri yazın (satır satır veya virgülle).
-   `ad.soyad@gmail.com` ya da `Ad Soyad <ad@site.com>` biçimi kabul edilir.
-4. **Çıktı klasörü:** Varsayılan `Mailexport\cikti` (değiştirilebilir).
-5. **Filtrelemeyi Başlat** düğmesine basın. İlerleme çubuğu, hız ve kalan süre gösterilir.
+1. Double-click **`MailExport.bat`** (opens the GUI).
+2. **MBOX file:** pick your archive with Browse.
+3. **My e-mail addresses:** type all addresses that belong to you (one per line or comma-separated).
+   `first.last@gmail.com` and `First Last <first@site.com>` formats are both accepted.
+4. **Output folder:** defaults to `output` next to the app (changeable).
+5. Press **Start filtering**. A progress bar, speed and remaining time are shown.
 
-Ayarlar `ayarlar.json` dosyasına kaydedilir; bir sonraki açılışta hazır gelir.
+Settings are saved to `settings.json` and restored on the next launch.
 
-## Neler "benim mailim" sayılır?
+## What counts as "my mail"?
 
-| Yön | Kural |
+| Direction | Rule |
 |---|---|
-| **Giden** | `From` veya `Sender` başlığındaki adres sizinkiyle eşleşiyorsa (gönderen sizseniz her zaman `giden` sayılır) |
-| **Gelen** | Gönderen siz değilseniz ve `To`, `Cc`, `Bcc`, `Delivered-To`, `X-Original-To`, `X-Envelope-To`, `Envelope-To`, `X-Delivered-To`, `Apparently-To` başlıklarından birinde adresiniz varsa |
+| **Sent** | The address in the `From` or `Sender` header matches yours (if you are the sender it always counts as `sent`) |
+| **Received** | You are not the sender and your address appears in one of `To`, `Cc`, `Bcc`, `Delivered-To`, `X-Original-To`, `X-Envelope-To`, `Envelope-To`, `X-Delivered-To`, `Apparently-To` |
 
-Adres karşılaştırması normalize edilir:
-- Büyük/küçük harf farkı yok sayılır (Türkçe İ/ı dahil).
-- `adres+etiket@site.com` → `adres@site.com` olarak eşleşir.
-- Gmail/Googlemail adreslerinde noktalar yok sayılır (`a.b@gmail.com` = `ab@gmail.com`).
+Address comparison is normalized:
+- Case-insensitive (including Turkish İ/ı).
+- `address+tag@site.com` → matches `address@site.com`.
+- For Gmail/Googlemail addresses, dots are ignored (`a.b@gmail.com` = `ab@gmail.com`).
 
-## Çıktı klasörü
+## Output folder
 
 ```
-cikti/
-├── liste.xlsx                            Excel listesi: Tarih, Yön, Kimden, Kime, Cc, Konu, Etiketler, Boyut, Dosya, Message-ID
-├── index.csv                             aynı liste CSV olarak (; ayraçlı, Excel uyumlu)
-├── index.html                            tarayıcıda aranabilir web listesi (konuya tıklayınca .eml açılır)
-├── rapor.txt                             sayısal özet + arşivde en sık görülen adresler
-├── eml/                                  her eşleşen mail ayrı .eml dosyası (isteğe bağlı)
+output/
+├── list.xlsx                          Excel list: Date, Direction, From, To, Cc, Subject, Labels, Size, File, Message-ID
+├── index.csv                          same list as CSV (; delimited, Excel-friendly)
+├── index.html                         searchable web list (click a subject to open the .eml)
+├── report.txt                         numeric summary + most frequent addresses in the archive
+├── eml/                               each matching mail as a separate .eml file (optional)
 │   └── 2022/2022-01/20220102-110000_a1b2c3d4e5.eml
-└── filtrelenmis.mbox                     yalnız eşleşenlerden oluşan tek arşiv (isteğe bağlı)
+└── filtered.mbox                      a single archive containing only the matches (optional)
 ```
 
-**Hızlı başlangıç:** Araç çubuğundaki **"Adreslerimi bul (arşivden)"** düğmesi arşivde en sık
-geçen adresleri listeler — kendi adresinizden emin değilseniz buradan seçin.
-**"Arşivi bul"** düğmesi bilgisayardaki `.mbox` dosyalarını kendisi arar.
-Bir `.mbox` dosyasını `MailExport.bat` üzerine sürükleyip bırakırsanız da arayüz o dosyayla açılır.
-Sadece liste istiyorsanız `.eml` ve `filtrelenmis.mbox` kutularını kaldırmanız yeterli (çok daha hızlıdır).
+**Quick start:** the **"Find my addresses (from archive)"** button on the toolbar lists the
+most frequent addresses in the archive — pick yours from there if you are not sure.
+**"Find archive"** searches your computer for `.mbox` files automatically.
+You can also drag a `.mbox` file onto `MailExport.bat` and the GUI opens with it.
+If you only need the list, untick the `.eml` and `filtered.mbox` options (much faster).
 
-`.eml` dosyaları Outlook, Thunderbird, Gmail "İçe aktar" vb. ile tek tek açılabilir.
-`filtrelenmis.mbox` dosyası Thunderbird'e doğrudan içe aktarılabilir.
+`.eml` files open one by one in Outlook, Thunderbird, Gmail "Import", etc.
+`filtered.mbox` can be imported into Thunderbird directly.
 
-**Yinelenenler:** Aynı `Message-ID` birden fazla klasörde (ör. Gelen Kutusu + Arşiv) varsa
-yalnızca ilki yazılır. Kapatmak için arayüzde kutuyu kaldırın / komut satırında `--no-dedupe`.
+**Duplicates:** if the same `Message-ID` appears in several folders (e.g. Inbox + Archive),
+only the first one is written. Untick the option in the GUI / pass `--no-dedupe` on the CLI to disable.
 
-## Komut satırı kullanımı
+## Command line usage
 
 ```bat
-python mbox_filter.py "D:\arsiv.mbox" -a "ben@ornek.com" -a "ben@is.com" -o "D:\cikti"
+python mbox_filter.py "D:\archive.mbox" -a "me@example.com" -a "me@work.com" -o "D:\output"
 ```
 
-Seçenekler:
+Options:
 
-| Seçenek | Açıklama |
+| Option | Description |
 |---|---|
-| `-a, --address` | Adresiniz (tekrarlanabilir veya virgülle) |
-| `-f, --addresses-file` | Her satırda bir adres olan dosya |
-| `-o, --output` | Çıktı klasörü (varsayılan `.\cikti`) |
-| `--format eml,mbox,xlsx,html` | Üretilecek çıktı türleri (varsayılan hepsi; `csv` ve `rapor.txt` her zaman yazılır) |
-| `--suggest` | Filtrelemeden arşivde en sık geçen adresleri listele (kendi adresinizi bulmak için) |
-| `--no-dedupe` | Yinelenen Message-ID'leri atma |
-| `--quiet` | İlerleme satırını yazma |
+| `-a, --address` | Your address (repeatable or comma-separated) |
+| `-f, --addresses-file` | Text file with one address per line |
+| `-o, --output` | Output folder (default `.\output`) |
+| `--format eml,mbox,xlsx,html` | Output types to produce (default all; `csv` and `report.txt` are always written) |
+| `--suggest` | List the most frequent addresses in the archive without filtering (to find your own address) |
+| `--no-dedupe` | Do not drop duplicate Message-IDs |
+| `--quiet` | Do not print the progress line |
 
-Sadece liste üretmek (en hızlısı):
+List only (fastest):
 
 ```bat
-python mbox_filter.py "D:\arsiv.mbox" -a "ben@ornek.com" --format xlsx,html -o "D:\liste"
+python mbox_filter.py "D:\archive.mbox" -a "me@example.com" --format xlsx,html -o "D:\list"
 ```
 
-## Performans
+## Performance
 
-- Motor dosyayı 8 MB'lık parçalar hâlinde okur, yalnızca başlıkları ayrıştırır; RAM kullanımı
-  dosya boyutundan bağımsızdır (onlarca MB seviyesinde kalır).
-- Gerçek ölçüm (bu makinede, 15,3 GB Gmail Takeout arşivi, 14.048 mesaj, liste çıktısı):
-  **49 saniye — ~320 MB/sn**.
-- `.eml` + `filtrelenmis.mbox` da açıksa çıktı dosyaları yazıldığı için süre disk hızına göre uzar
-  (16 GB arşiv için ~8-15 dk).
-- İşlem sırasında "İptal" ile durdurulabilir; o ana kadar yazılan çıktılar klasörde kalır.
+- The engine reads the file in 8 MB chunks and only parses the headers; RAM usage is
+  independent of file size (stays in the tens of MB).
+- Real measurement (this machine, 15.3 GB Gmail Takeout archive, 14,048 messages, list output):
+  **49 seconds — ~320 MB/s**.
+- With `.eml` + `filtered.mbox` enabled, output files are written too, so time depends on disk
+  speed (roughly 8–15 min for a 16 GB archive).
+- You can stop mid-run with **Cancel**; everything written so far stays in the folder.
 
-## Notlar / sınırlar
+## Notes / limitations
 
-- `From ` ile başlayan gövde satırları standart mbox'ta `>From ` şeklinde kaçırılmıştır
-  (mboxrd). Orijinal mesaj baytları olduğu gibi korunur; eski tip mboxo arşivlerinde
-  kaçırılmamış `From ` satırı varsa mbox formatının doğası gereği o noktada bölünme olabilir.
-- Bozuk/eksik başlıklı mesajlar atlanmaz; `rapor.txt` içinde "Başlığı ayrıştırılamayan"
-  olarak sayılır.
-- `index.html` en fazla 400.000 kayıt gösterir; tamamı her zaman `index.csv` içindedir.
+- Body lines starting with `From ` are escaped as `>From ` in standard mbox (mboxrd).
+  Original message bytes are preserved as-is; in old mboxo archives with unescaped `From `
+  lines, the mbox format itself may split the message at that point.
+- Messages with broken/missing headers are not skipped; they are counted as "header could not
+  be parsed" in `report.txt`.
+- `index.html` renders at most 400,000 rows; the full list is always in `index.csv`.
 
-## Gereksinimler
+## Requirements
 
-- Windows 10/11 (motor Linux/macOS'ta da çalışır; başlatıcı `.bat` Windows içindir)
-- Python 3.9+ (bu makinede 3.15 ile test edildi) — **ek paket gerekmez**, yalnızca standart kütüphane.
+- Windows 10/11 (the engine also runs on Linux/macOS; the `.bat` launchers are for Windows)
+- Python 3.9+ (tested with 3.15 on this machine) — **no extra packages**, standard library only.
 
-## Test
+## Tests
 
 ```bat
 python -m unittest discover -s tests -v
 ```
 
-Testler; parça sınırlarını (8 bayttan tam dosya boyutuna kadar), RFC 2047 konu çözümünü,
-CRLF satır sonlarını, Gmail nokta/`+etiket` eşleşmesini, Türkçe `İ/ı` normalizasyonunu,
-yinelenen Message-ID atmayı, tarihsiz mesajları, iptali, `.xlsx` geçerliliğini ve adres
-önerisini kapsar.
+The tests cover chunk boundaries (from 8 bytes up to the full file size), RFC 2047 subject
+decoding, CRLF line endings, Gmail dot/`+tag` matching, Turkish `İ/ı` normalization,
+duplicate Message-ID dropping, messages without dates, cancellation, `.xlsx` validity and
+address suggestion.
 
-## .exe derleme (geliştiriciler için)
+## Building the .exe (for developers)
 
 ```bat
 python -m pip install pyinstaller
@@ -134,29 +134,29 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --name MailExport
 dist\MailExport.exe --selftest
 ```
 
-`--selftest` arayüz açmadan motoru küçük bir örnekle dener (çıkış kodu 0 = başarılı).
-`.exe` taşınabilirdir: ayarlarını yanındaki `ayarlar.json` dosyasına yazar
-(klasör yazılamıyorsa `%APPDATA%\MailExport`).
+`--selftest` exercises the engine on a small sample without opening the GUI (exit code 0 = success).
+The `.exe` is portable: it writes its settings to `settings.json` next to it
+(or `%APPDATA%\MailExport` if the folder is not writable).
 
-## Dosyalar
+## Files
 
 ```
 Mail-Mbox-Exporter/
-├── MailExport.bat            çift tıkla başlatıcı (.mbox sürükleyip bırakılabilir, Python gerekir)
-├── Baslat.bat                .exe paketi için başlatıcı: SmartScreen işaretini kaldırıp açar
-├── mbox_filter.py            çekirdek motor + komut satırı (tek dosya, bağımlılık yok)
-├── mbox_filter_gui.py        grafik arayüz (Tkinter) — .exe giriş noktası
-├── assets/                   uygulama ikonu ve Windows sürüm bilgisi
-├── tests/test_mbox_filter.py birim testleri
-├── OKUBENI.txt               .exe kullanıcıları için hızlı kılavuz (sürüm paketine eklenir)
-├── README.md                 bu kılavuz
-├── CHANGELOG.md              sürüm notları
+├── MailExport.bat            double-click launcher (.mbox can be dragged onto it, requires Python)
+├── Start.bat                 launcher for the .exe package: clears the SmartScreen mark and opens the app
+├── mbox_filter.py            core engine + command line (single file, no dependencies)
+├── mbox_filter_gui.py        graphical interface (Tkinter) — .exe entry point
+├── assets/                   application icon and Windows version info
+├── tests/test_mbox_filter.py unit tests
+├── QUICKSTART.txt            quick guide for .exe users (shipped inside the release package)
+├── README.md                 this guide
+├── CHANGELOG.md              release notes
 └── LICENSE                   MIT
 ```
 
-Arayüz son ayarlarını `ayarlar.json` dosyasına kaydeder (ilk çalıştırmadan sonra oluşur,
-`.gitignore` içindedir). `cikti/` klasörü de depoya dahil edilmez.
+The GUI saves its last settings to `settings.json` (created after the first run, listed in
+`.gitignore`). The `output/` folder is not tracked in the repository either.
 
-## Lisans
+## License
 
 [MIT](LICENSE) © 2026 Cengiz KAYA

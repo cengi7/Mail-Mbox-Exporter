@@ -1,0 +1,56 @@
+MAIL EXPORT — MBOX FILTER  v1.0.0  (Windows)
+====================================================
+
+No installation needed! Just double-click "MailExport.exe".
+
+WINDOWS WARNS YOU? ("Windows protected your PC")
+Downloaded .exe files are not code-signed, so Windows may show this warning on first run.
+There are two easy ways to avoid it completely:
+
+  1) Double-click "Start.bat" instead of MailExport.exe. This launcher clears the file's
+     "downloaded from the internet" mark by itself and opens the app without any warning.
+     (If Windows asks "Run?", press "Run".)
+  2) Before extracting the zip: right-click the zip -> Properties -> "Unblock"
+     -> OK. Then extract the zip; the warning will not appear.
+
+If the warning still shows: "More info" -> "Run anyway". The warning is about the file
+being unsigned, not about the program's contents, and only appears once.
+
+WHAT DOES IT DO?
+Scans large .mbox archives (16 GB+); collects the mail sent TO you and BY you as a list
+(Excel, CSV, HTML) and, optionally, as individual .eml / .mbox files. No Python or any
+other program is required.
+
+USAGE
+1. Double-click MailExport.exe.
+2. Choose your archive under "MBOX file" -> "Browse..." (or "Find archive").
+   Alternative: drag and drop the .mbox file onto MailExport.exe.
+3. Type your own address(es) into the "My e-mail addresses" box.
+   Not sure? Press "Find my addresses (from archive)"; the most frequent addresses in the
+   archive are listed with counts - tick the ones that are yours.
+4. Choose the "Output folder" (default: the "output" folder next to the exe).
+5. Press "Start filtering".
+   If you only need the list, untick ".eml files" and "filtered.mbox" -
+   that is much faster (a 15 GB archive takes about 40 seconds).
+
+OUTPUTS (in the output folder)
+- list.xlsx           Excel list: Date, Direction, From, To, Cc, Subject, Labels, Size, Message-ID
+- index.csv           the same list as CSV (Excel-friendly)
+- index.html          searchable/filterable web list
+- report.txt          numeric summary + most frequent addresses in the archive
+- eml/                (optional) each mail as a separate .eml file - opens in Outlook/Thunderbird
+- filtered.mbox       (optional) one archive of only the matches - can be imported into Thunderbird
+
+WHAT COUNTS AS "MY MAIL"?
+- Sent     : messages whose From/Sender address matches yours (if you are the sender it is always "sent").
+- Received : messages where your address appears in To, Cc, Bcc, Delivered-To, X-Original-To,
+             X-Envelope-To, Envelope-To, X-Delivered-To, Apparently-To.
+- Comparison: case and +tag differences are ignored; dots are ignored for Gmail.
+- Duplicate messages with the same Message-ID are listed once.
+
+NOTES
+- Your settings are saved to settings.json next to the exe (or under %APPDATA%\MailExport
+  if the exe folder is not writable).
+- You can stop mid-run with "Cancel"; everything written so far stays in the folder.
+- Source code, command line and license: https://github.com/cengi7/Mail-Mbox-Exporter
+- License: MIT (see the LICENSE file)

@@ -1,9 +1,9 @@
 @echo off
-rem Mail Export baslatici: indirilen dosyanin "internetten geldi" isaretini kaldirir,
-rem ardindan MailExport.exe'yi baslatir. Boylece Windows SmartScreen uyarisi cikmaz.
+rem Mail Export launcher: removes the "downloaded from the internet" mark from the
+rem downloaded file, then starts MailExport.exe. This avoids the Windows SmartScreen warning.
 cd /d "%~dp0"
 if not exist "%~dp0MailExport.exe" (
-    echo MailExport.exe bulunamadi. Zip dosyasini once bir klasore cikarin.
+    echo MailExport.exe was not found. Please extract the zip file to a folder first.
     pause
     exit /b 1
 )
