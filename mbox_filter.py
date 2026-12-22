@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-mbox_filter.py — Büyük .mbox arşivlerini akış (streaming) hâlinde tarar ve
-içinde kendi e-posta adreslerinizin geçtiği mesajları (gelen + giden) ayıklar.
+mbox_filter.py — Streams through large .mbox archives and extracts the messages
+that involve your own e-mail addresses (received + sent).
 
-Özellikler
-----------
-* 16 GB+ mbox dosyalarını belleğe yüklemeden 8 MB'lık parçalarla okur.
-* Yalnızca başlıkları ayrıştırır (gövdeye hiç dokunmaz), bu yüzden çok hızlıdır.
-* Gelen: To/Cc/Bcc/Delivered-To/X-Original-To/... adreslerinden biri sizin adresiniz.
-  Giden : From/Sender adreslerinden biri sizin adresiniz.
-* E-posta adresleri normalize edilir: büyük/küçük harf farkı yok sayılır,
-  "+etiket" ekleri yok sayılır, Gmail/Googlemail noktaları yok sayılır.
-* Çıktılar: .eml dosyaları (yıl/ay klasörlerinde), filtrelenmiş .mbox,
-  index.csv (Excel uyumlu), index.html (aranabilir özet) ve rapor.txt.
-* Message-ID'ye göre yinelenen mesajları atlar (isteğe bağlı kapatılabilir).
+Features
+--------
+* Reads 16 GB+ mbox files in 8 MB chunks without loading them into memory.
+* Parses headers only (never touches the body), which makes it very fast.
+* Received: one of the To/Cc/Bcc/Delivered-To/X-Original-To/... addresses is yours.
+  Sent    : one of the From/Sender addresses is yours.
+* E-mail addresses are normalized: case differences are ignored,
+  "+tag" suffixes are ignored, Gmail/Googlemail dots are ignored.
+* Outputs: .eml files (in year/month folders), a filtered .mbox,
+  index.csv (Excel-friendly), index.html (searchable summary) and report.txt.
+* Skips duplicate messages by Message-ID (can be turned off).
 
-Yalnızca Python standart kütüphanesi kullanılır (Python 3.9+).
+Only the Python standard library is used (Python 3.9+).
 """
 
 from __future__ import annotations
@@ -38,8 +38,8 @@ from email.utils import getaddresses, parsedate_to_datetime
 
 __version__ = "1.0.0"
 
-CHUNK_SIZE = 8 * 1024 * 1024          # okuma parçası boyutu (8 MB)
-HTML_ROW_LIMIT = 400_000              # index.html'e yazılacak azami satır
+CHUNK_SIZE = 8 * 1024 * 1024          # read chunk size (8 MB)
+HTML_ROW_LIMIT = 400_000              # max rows written to index.html
 
 FROM_HEADERS = ("from", "sender", "resent-from")
 TO_HEADERS = (
@@ -53,7 +53,7 @@ _HEADER_PARSER = BytesHeaderParser()
 
 
 class Cancelled(Exception):
-    """Kullanıcı işlemi iptal etti."""
+    """The user cancelled the operation."""
 
 
 @dataclass
@@ -77,7 +77,7 @@ class Stats:
 
 
 # ---------------------------------------------------------------------------
-# Adres yardımcıları
+# Address helpers
 # ---------------------------------------------------------------------------
 
 def _parse_addrs(value: str):
@@ -88,9 +88,9 @@ def _parse_addrs(value: str):
 
 
 def canonical_addr(addr: str) -> str:
-    """Adresi karşılaştırma için sadeleştirir. Geçersizse '' döner."""
+    """Simplifies an address for comparison. Returns '' if invalid."""
     addr = (addr or "").strip().strip("<>").strip()
-    # Türkçe büyük İ / küçük ı ve Latin I sorunlarını önceden gider
+    # Pre-empt Turkish dotted/dotless case-folding pitfalls (U+0130, U+0131) and Latin I
     addr = addr.replace("İ", "i").replace("I", "i").replace("ı", "i").lower()
     if not addr or "@" not in addr or " " in addr:
         return ""
@@ -107,7 +107,7 @@ def canonical_addr(addr: str) -> str:
 
 
 def parse_address_list(text: str) -> list[str]:
-    """Kullanıcı girdisinden ('Ad <a@b.com>, c@d.com' gibi) adres listesi üretir."""
+    """Builds an address list from user input (e.g. 'Name <a@b.com>, c@d.com')."""
     out: list[str] = []
     for chunk in re.split(r"[\r\n,;]+", text or ""):
         chunk = chunk.strip()
@@ -124,18 +124,18 @@ def parse_address_list(text: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# mbox akış okuyucusu
+# mbox streaming reader
 # ---------------------------------------------------------------------------
 
 def iter_messages(path: str, on_chunk=None):
     """
-    mbox dosyasını parça parça okur; her mesaj için
-    (envelope_line: bytes, raw_message: bytes, offset: int) üretir.
+    Reads an mbox file chunk by chunk and yields, for every message,
+    (envelope_line: bytes, raw_message: bytes, offset: int).
 
-    envelope_line : "From " satırının "From " sonrasındaki kısmı
-    raw_message   : gövde (başlıklar dahil), "From " ayraç satırı hariç
-    offset        : mesajın dosyadaki başlangıç baytı
-    on_chunk      : işlenen bayt sayısıyla periyodik çağrılır (ilerleme için)
+    envelope_line : the part of the "From " line after "From "
+    raw_message   : the message (headers included), excluding the "From " separator line
+    offset        : byte offset of the message start in the file
+    on_chunk      : called periodically with the number of bytes processed (for progress)
     """
     carry = b""
     pos_base = 0
@@ -152,10 +152,10 @@ def iter_messages(path: str, on_chunk=None):
                 break
             buf = carry + chunk
             nl = buf.rfind(b"\n")
-            if nl == -1:                    # parça içinde satır sonu yok: biriktir
+            if nl == -1:                    # no newline inside the chunk: keep buffering
                 carry = buf
                 continue
-            safe = buf[: nl + 1]            # satır sınırında biten güvenli kısım
+            safe = buf[: nl + 1]            # safe part ending on a line boundary
             carry = buf[nl + 1 :]
 
             seps: list[int] = []
@@ -203,11 +203,11 @@ def iter_messages(path: str, on_chunk=None):
 
 
 # ---------------------------------------------------------------------------
-# Başlık ayrıştırma
+# Header parsing
 # ---------------------------------------------------------------------------
 
 def parse_message_headers(raw: bytes):
-    """Yalnızca başlık bloğunu ayrıştırır (gövde kopyalanmaz)."""
+    """Parses the header block only (the body is not copied)."""
     i1 = raw.find(b"\r\n\r\n")
     i2 = raw.find(b"\n\n")
     cands = [i for i in (i1, i2) if i != -1]
@@ -246,7 +246,7 @@ def _decode_value(v) -> str:
 
 
 def _header_text(msg, name: str) -> str:
-    """Başlığı çözülmüş, tek satırlık metin olarak döndürür."""
+    """Returns the header as decoded, single-line text."""
     try:
         vals = msg.get_all(name)
     except Exception:
@@ -263,7 +263,7 @@ def _header_text(msg, name: str) -> str:
 
 
 def collect_addresses(msg):
-    """Mesajdan normalize edilmiş (gonderen_kume, alici_kume) döndürür."""
+    """Returns normalized (sender_set, recipient_set) for the message."""
     senders: set[str] = set()
     recipients: set[str] = set()
     for name in ALL_ADDR_HEADERS:
@@ -289,7 +289,7 @@ def collect_addresses(msg):
 
 
 def parse_date(msg, env: bytes):
-    """Date başlığından yerel saatli datetime üretir; olmazsa envelope tarihine bakar."""
+    """Builds a local-time datetime from the Date header; falls back to the envelope date."""
     dt = None
     raw_date = _header_text(msg, "date")
     if raw_date:
@@ -317,7 +317,7 @@ def parse_date(msg, env: bytes):
 
 
 # ---------------------------------------------------------------------------
-# Ana filtreleme
+# Main filtering
 # ---------------------------------------------------------------------------
 
 def _human_size(n: float) -> str:
@@ -330,11 +330,11 @@ def _human_size(n: float) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Akış halinde .xlsx (Excel) yazıcı — harici kütüphane gerektirmez
+# Streaming .xlsx (Excel) writer — needs no third-party library
 # ---------------------------------------------------------------------------
 
 _XML_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
-_XLSX_MAX_CELL = 32000          # Excel hücre sınırı 32767 karakter
+_XLSX_MAX_CELL = 32000          # Excel cell limit is 32767 characters
 
 
 def _xml_escape(s: str) -> str:
@@ -356,12 +356,12 @@ def _col_letter(idx: int) -> str:
 
 class XlsxListWriter:
     """
-    Satırları doğrudan zip akışına yazdığı için milyonlarca satırda bile
-    belleği şişirmez. Excel'de başlık satırı sabit (frozen) ve filtreli açılır.
+    Writes rows straight into the zip stream, so memory stays flat even for
+    millions of rows. In Excel the header row opens frozen and filtered.
     """
 
-    HEADERS = ["Tarih", "Yön", "Kimden", "Kime", "Cc", "Konu", "Etiketler",
-               "Boyut (KB)", "Dosya", "Message-ID"]
+    HEADERS = ["Date", "Direction", "From", "To", "Cc", "Subject", "Labels",
+               "Size (KB)", "File", "Message-ID"]
     WIDTHS = [19, 12, 38, 38, 28, 60, 24, 11, 44, 30]
     MAX_ROWS = 1_048_575
 
@@ -436,7 +436,7 @@ class XlsxListWriter:
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
                 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                '<sheets><sheet name="Mailler" sheetId="1" r:id="rId1"/></sheets></workbook>')
+                '<sheets><sheet name="Mail" sheetId="1" r:id="rId1"/></sheets></workbook>')
             self._zf.writestr("xl/_rels/workbook.xml.rels",
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -470,14 +470,14 @@ class XlsxListWriter:
 def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html"), dedupe=True,
                 progress=None, cancel=None) -> Stats:
     """
-    paths      : mbox dosya yolu veya yolları
-    addresses  : kullanıcının e-posta adresleri (ham veya normalize)
-    out_dir    : çıktı klasörü
-    formats    : ('eml', 'mbox', 'xlsx', 'html') alt kümesi
-                 (index.csv ve rapor.txt her zaman yazılır)
-    dedupe     : Message-ID'ye göre yinelenenleri atla
-    progress   : 0.25 sn'de bir çağrılan callback(dict)
-    cancel     : threading.Event benzeri (.is_set()) — iptal için
+    paths      : mbox file path or list of paths
+    addresses  : the user's e-mail addresses (raw or normalized)
+    out_dir    : output folder
+    formats    : any subset of ('eml', 'mbox', 'xlsx', 'html')
+                 (index.csv and report.txt are always written)
+    dedupe     : skip duplicates by Message-ID
+    progress   : callback(dict), called every 0.25 s
+    cancel     : threading.Event-like object (.is_set()) — for cancellation
     """
     if isinstance(paths, str):
         paths = [paths]
@@ -488,7 +488,7 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
             if ca and ca not in users:
                 users.append(ca)
     if not users:
-        raise ValueError("En az bir geçerli e-posta adresi gerekli.")
+        raise ValueError("At least one valid e-mail address is required.")
     user_set = set(users)
 
     formats = tuple(f.strip().lower() for f in formats if f and f.strip())
@@ -497,7 +497,7 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
     want_xlsx = "xlsx" in formats
     want_html = "html" in formats
     if not (want_eml or want_mbox or want_xlsx or want_html):
-        raise ValueError("En az bir çıktı biçimi seçilmeli (eml, mbox, xlsx, html).")
+        raise ValueError("At least one output format must be selected (eml, mbox, xlsx, html).")
 
     os.makedirs(out_dir, exist_ok=True)
     eml_dir = os.path.join(out_dir, "eml")
@@ -508,10 +508,10 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
     seen: set[str] = set()
     rows: list[tuple] = []
     html_truncated = False
-    # Arşivde en sık görülen adresler (rapor için — doğru adresi doğrulamaya yarar)
+    # Most frequent addresses in the archive (for the report — helps verify the right address)
     top_from: Counter = Counter()
     top_to: Counter = Counter()
-    top_limit_info = {}       # hiç eşleşme yoksa rapor için üst adaylar
+    top_limit_info = {}       # top candidates for the report when nothing matched
 
     t0 = time.time()
     total_size = 0
@@ -543,7 +543,7 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
         else:
             pct = (stats.bytes_in * 100.0 / total_size) if total_size else 0.0
             sys.stderr.write(
-                "\r%6.2f%% | %6.2f/%6.2f GB | mesaj: %d | eşleşen: %d | yinelenen: %d | %5.1f MB/s   "
+                "\r%6.2f%% | %6.2f/%6.2f GB | messages: %d | matched: %d | duplicates: %d | %5.1f MB/s   "
                 % (pct, stats.bytes_in / 1073741824.0, total_size / 1073741824.0,
                    stats.total_messages, stats.matched, stats.duplicates, speed)
             )
@@ -552,14 +552,14 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
     csv_path = os.path.join(out_dir, "index.csv")
     csv_f = open(csv_path, "w", newline="", encoding="utf-8-sig")
     csv_w = csv.writer(csv_f, delimiter=";")
-    csv_w.writerow(["dosya", "yon", "tarih", "kimden", "kime", "cc", "konu", "etiketler",
-                    "message_id", "boyut_bayt", "kaynak_dosya", "kaynak_offset"])
+    csv_w.writerow(["file", "direction", "date", "from", "to", "cc", "subject", "labels",
+                    "message_id", "size_bytes", "source_file", "source_offset"])
 
-    xlsx_w = XlsxListWriter(os.path.join(out_dir, "liste.xlsx")) if want_xlsx else None
+    xlsx_w = XlsxListWriter(os.path.join(out_dir, "list.xlsx")) if want_xlsx else None
 
     mbox_f = None
     if want_mbox:
-        mbox_f = open(os.path.join(out_dir, "filtrelenmis.mbox"), "wb")
+        mbox_f = open(os.path.join(out_dir, "filtered.mbox"), "wb")
 
     try:
         done_prior = 0
@@ -607,9 +607,9 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
                         continue
                     seen.add(key)
 
-                # Gönderen sizseniz mail her zaman "giden" sayılır (Gmail Takeout kendi
-                # gönderdiğiniz maillere de Delivered-To: siz eklediği için aksi hâlde
-                # yanlışlıkla "gelen" de sayılırdı). Aksi hâlde "gelen"dir.
+                # If you are the sender the mail always counts as "sent" (Gmail Takeout adds
+                # Delivered-To: you even to your own outgoing mail, which would otherwise
+                # wrongly count it as "received" as well). Otherwise it is "received".
                 if is_sent:
                     stats.sent += 1
                 else:
@@ -627,9 +627,9 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
                 labels = _header_text(msg, "x-gmail-labels")
 
                 if is_sent:
-                    yon = "giden"
+                    direction = "sent"
                 else:
-                    yon = "gelen"
+                    direction = "received"
 
                 rel = ""
                 if want_eml:
@@ -637,7 +637,7 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
                         sub = os.path.join(eml_dir, "%04d" % dt.year, "%04d-%02d" % (dt.year, dt.month))
                         base = "%s_%s" % (dt.strftime("%Y%m%d-%H%M%S"), short)
                     else:
-                        sub = os.path.join(eml_dir, "bilinmeyen-tarih")
+                        sub = os.path.join(eml_dir, "unknown-date")
                         base = "00000000-000000_%s" % short
                     os.makedirs(sub, exist_ok=True)
                     fpath = os.path.join(sub, base + ".eml")
@@ -666,16 +666,16 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
                     stats.mbox_bytes += len(out)
 
                 date_str = dt.strftime("%Y-%m-%d %H:%M:%S") if dt is not None else ""
-                csv_w.writerow([rel, yon, date_str, from_txt, to_txt, cc_txt, subj, labels, mid,
+                csv_w.writerow([rel, direction, date_str, from_txt, to_txt, cc_txt, subj, labels, mid,
                                 len(raw), src_name, offset])
 
                 if xlsx_w is not None:
-                    xlsx_w.add_row([date_str, yon, from_txt, to_txt, cc_txt, subj, labels,
+                    xlsx_w.add_row([date_str, direction, from_txt, to_txt, cc_txt, subj, labels,
                                     round(len(raw) / 1024.0, 1), rel, mid])
 
                 if want_html:
                     if len(rows) < HTML_ROW_LIMIT:
-                        rows.append((rel, yon, date_str, from_txt, to_txt, subj, len(raw)))
+                        rows.append((rel, direction, date_str, from_txt, to_txt, subj, len(raw)))
                     else:
                         html_truncated = True
 
@@ -706,16 +706,16 @@ def filter_mbox(paths, addresses, out_dir, formats=("eml", "mbox", "xlsx", "html
 
 
 # ---------------------------------------------------------------------------
-# HTML özet ve rapor
+# HTML summary and report
 # ---------------------------------------------------------------------------
 
 def write_html_index(out_dir, rows, addresses, stats, truncated=False):
     e = html_mod.escape
     parts = []
     ap = parts.append
-    ap("<!doctype html>\n<html lang='tr'><head><meta charset='utf-8'>")
+    ap("<!doctype html>\n<html lang='en'><head><meta charset='utf-8'>")
     ap("<meta name='viewport' content='width=device-width, initial-scale=1'>")
-    ap("<title>Mail Export Özeti</title><style>")
+    ap("<title>Mail Export Summary</title><style>")
     ap("body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1f2328;background:#fafbfc}")
     ap("h1{font-size:20px;margin:0 0 6px}.meta{color:#57606a;font-size:13px;margin:0 0 14px}")
     ap(".bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}")
@@ -725,30 +725,30 @@ def write_html_index(out_dir, rows, addresses, stats, truncated=False):
     ap("th{position:sticky;top:0;background:#f6f8fa;font-weight:600;z-index:1}")
     ap("td.sub{max-width:420px}td.addr{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}")
     ap("tr:hover td{background:#f6f8fa}a{color:#0969da;text-decoration:none}a:hover{text-decoration:underline}")
-    ap(".yon{white-space:nowrap;font-size:12px;padding:1px 6px;border-radius:10px;background:#eaeef2}")
-    ap(".y-gelen{background:#ddf4ff}.y-giden{background:#dafbe1}.y-both{background:#fff8c5}")
+    ap(".dir{white-space:nowrap;font-size:12px;padding:1px 6px;border-radius:10px;background:#eaeef2}")
+    ap(".y-in{background:#ddf4ff}.y-out{background:#dafbe1}.y-both{background:#fff8c5}")
     ap("</style></head><body>")
-    ap("<h1>Mail Export Özeti</h1>")
-    ap("<p class='meta'>Aranan adresler: <b>%s</b> &middot; Listelenen kayıt: <b>%s</b> &middot; Taranan mesaj: %s &middot; Eşleşen (tekil): %s &middot; Giden: %s &middot; Gelen: %s%s</p>"
+    ap("<h1>Mail Export Summary</h1>")
+    ap("<p class='meta'>Addresses searched: <b>%s</b> &middot; Listed records: <b>%s</b> &middot; Scanned messages: %s &middot; Matched (unique): %s &middot; Sent: %s &middot; Received: %s%s</p>"
        % (e(", ".join(addresses)), format(len(rows), ","), format(stats.total_messages, ","),
           format(stats.unique, ","), format(stats.sent, ","), format(stats.received, ","),
-          " &middot; <b>Liste kısaltıldı (tümü index.csv içinde)</b>" if truncated else ""))
-    ap("<div class='bar'><input id='q' placeholder='Konu, adres, tarih ara...'>")
-    ap("<select id='dir'><option value=''>Tümü (gelen + giden)</option>"
-       "<option value='gelen'>Sadece gelen</option><option value='giden'>Sadece giden</option></select></div>")
-    ap("<table id='t'><thead><tr><th>Tarih</th><th>Yön</th><th>Kimden</th><th>Kime</th>"
-       "<th>Konu</th><th>Boyut</th></tr></thead><tbody>")
-    for rel, yon, date_str, from_txt, to_txt, subj, size in rows:
-        dirs = "gelen giden" if yon == "gelen+giden" else yon
-        cls = "y-gelen" if yon == "gelen" else ("y-giden" if yon == "giden" else "y-both")
-        subj_html = e(subj) if subj else "<i>(konu yok)</i>"
+          " &middot; <b>List truncated (the full list is in index.csv)</b>" if truncated else ""))
+    ap("<div class='bar'><input id='q' placeholder='Search subject, address, date...'>")
+    ap("<select id='dir'><option value=''>All (received + sent)</option>"
+       "<option value='received'>Received only</option><option value='sent'>Sent only</option></select></div>")
+    ap("<table id='t'><thead><tr><th>Date</th><th>Direction</th><th>From</th><th>To</th>"
+       "<th>Subject</th><th>Size</th></tr></thead><tbody>")
+    for rel, direction, date_str, from_txt, to_txt, subj, size in rows:
+        dirs = "received sent" if direction == "received+sent" else direction
+        cls = "y-in" if direction == "received" else ("y-out" if direction == "sent" else "y-both")
+        subj_html = e(subj) if subj else "<i>(no subject)</i>"
         if rel:
             subj_html = "<a href='%s'>%s</a>" % (e(rel, quote=True), subj_html)
         ap("<tr data-dir='%s'><td style='white-space:nowrap'>%s</td>"
-           "<td><span class='yon %s'>%s</span></td>"
+           "<td><span class='dir %s'>%s</span></td>"
            "<td class='addr' title='%s'>%s</td><td class='addr' title='%s'>%s</td>"
            "<td class='sub'>%s</td><td style='white-space:nowrap'>%s</td></tr>"
-           % (dirs, e(date_str), cls, e(yon), e(from_txt), e(from_txt) or "-",
+           % (dirs, e(date_str), cls, e(direction), e(from_txt), e(from_txt) or "-",
               e(to_txt), e(to_txt) or "-", subj_html, _human_size(size)))
     ap("</tbody></table><script>")
     ap("var q=document.getElementById('q'),d=document.getElementById('dir');")
@@ -765,15 +765,15 @@ def write_html_index(out_dir, rows, addresses, stats, truncated=False):
 def write_report(out_dir, stats, addresses, formats, dedupe, paths, top_from=None, top_to=None):
     lines = []
     a = lines.append
-    a("MBOX FİLTRELEME RAPORU")
+    a("MBOX FILTER REPORT")
     a("=" * 60)
-    a("Tarih          : %s" % time.strftime("%Y-%m-%d %H:%M:%S"))
-    a("Durum          : %s" % ("İPTAL EDİLDİ" if stats.cancelled else "TAMAMLANDI"))
-    a("Süre           : %.1f sn" % stats.elapsed)
+    a("Date            : %s" % time.strftime("%Y-%m-%d %H:%M:%S"))
+    a("Status          : %s" % ("CANCELLED" if stats.cancelled else "COMPLETED"))
+    a("Duration        : %.1f s" % stats.elapsed)
     if stats.elapsed > 0.01:
-        a("Ortalama hız   : %.1f MB/sn" % (stats.bytes_in / 1048576.0 / stats.elapsed))
+        a("Average speed   : %.1f MB/s" % (stats.bytes_in / 1048576.0 / stats.elapsed))
     a("")
-    a("Girdi dosyaları:")
+    a("Input files:")
     for p in paths:
         try:
             sz = _human_size(os.path.getsize(p))
@@ -781,51 +781,51 @@ def write_report(out_dir, stats, addresses, formats, dedupe, paths, top_from=Non
             sz = "?"
         a("  - %s (%s)" % (p, sz))
     a("")
-    a("Aranan adresler: %s" % ", ".join(addresses))
-    a("Çıktı biçimleri: %s%s" % (", ".join(formats) + ", csv, rapor", "" if dedupe else " (yinelenen atma KAPALI)"))
+    a("Addresses searched: %s" % ", ".join(addresses))
+    a("Output formats    : %s%s" % (", ".join(formats) + ", csv, report", "" if dedupe else " (deduplication OFF)"))
     a("")
-    a("Taranan mesaj              : %s" % format(stats.total_messages, ","))
-    a("Eşleşen (gelen+giden)      : %s" % format(stats.matched, ","))
-    a("  - Giden (benim gönderdiğim): %s" % format(stats.sent, ","))
-    a("  - Gelen (bana gelen)       : %s" % format(stats.received, ","))
-    a("Yinelenen (atlanan)        : %s" % format(stats.duplicates, ","))
-    a("Yazılan tekil mesaj        : %s" % format(stats.unique, ","))
+    a("Messages scanned           : %s" % format(stats.total_messages, ","))
+    a("Matched (received+sent)    : %s" % format(stats.matched, ","))
+    a("  - Sent (by me)           : %s" % format(stats.sent, ","))
+    a("  - Received (to me)       : %s" % format(stats.received, ","))
+    a("Duplicates (skipped)       : %s" % format(stats.duplicates, ","))
+    a("Unique messages written    : %s" % format(stats.unique, ","))
     if stats.eml_written or stats.mbox_written:
-        a("Yazılan .eml dosyası       : %s" % format(stats.eml_written, ","))
-        a("Yazılan mbox mesajı        : %s (%s)" % (format(stats.mbox_written, ","),
-                                                   _human_size(stats.mbox_bytes)))
+        a("  .eml files written       : %s" % format(stats.eml_written, ","))
+        a("  mbox messages written    : %s (%s)" % (format(stats.mbox_written, ","),
+                                                    _human_size(stats.mbox_bytes)))
     if stats.unparsed:
-        a("Başlığı ayrıştırılamayan   : %s" % format(stats.unparsed, ","))
+        a("Unparseable headers        : %s" % format(stats.unparsed, ","))
     a("")
     if top_to:
-        a("Arşivde en sık görülen ALICI adresleri (ilk 12):")
+        a("Most frequent RECIPIENT addresses in the archive (top 12):")
         for addr, n in top_to.most_common(12):
             a("  %7d  %s" % (n, addr))
         a("")
     if top_from:
-        a("Arşivde en sık görülen GÖNDEREN adresleri (ilk 12):")
+        a("Most frequent SENDER addresses in the archive (top 12):")
         for addr, n in top_from.most_common(12):
             a("  %7d  %s" % (n, addr))
         a("")
-    a("Çıktı klasörü: %s" % out_dir)
-    a("  - liste.xlsx         : Excel listesi (Tarih, Yön, Kimden, Kime, Cc, Konu, Etiketler, Boyut, Dosya, Message-ID)")
-    a("  - index.csv          : aynı liste CSV olarak (noktalı virgül ayraçlı, Excel uyumlu)")
-    a("  - index.html         : tarayıcıda aranabilir özet sayfası")
-    a("  - eml/               : her mesaj ayrı .eml dosyası (yıl/ay klasörlerinde)")
-    a("  - filtrelenmis.mbox : tek dosyada filtrelenmiş arşiv")
-    with open(os.path.join(out_dir, "rapor.txt"), "w", encoding="utf-8") as f:
+    a("Output folder: %s" % out_dir)
+    a("  - list.xlsx       : Excel list (Date, Direction, From, To, Cc, Subject, Labels, Size, File, Message-ID)")
+    a("  - index.csv       : the same list as CSV (semicolon-separated, Excel-friendly)")
+    a("  - index.html      : searchable summary page for the browser")
+    a("  - eml/            : one .eml file per message (in year/month folders)")
+    a("  - filtered.mbox   : filtered archive in a single file")
+    with open(os.path.join(out_dir, "report.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
 
 # ---------------------------------------------------------------------------
-# Yardımcı taramalar: adres önerisi ve arşiv arama
+# Helper scans: address suggestions and archive search
 # ---------------------------------------------------------------------------
 
 def scan_top_addresses(paths, top=20, progress=None, cancel=None):
     """
-    Arşivdeki tüm mesajların başlıklarını hızlıca tarar ve en sık görülen
-    adresleri döndürür: [{'address','from','to','total'}, ...] (çoktan aza).
-    Kullanıcının kendi adresini hatırlamadığı/yanlış yazdığı durumlar için.
+    Quickly scans the headers of every message in the archive and returns the
+    most frequent addresses: [{'address','from','to','total'}, ...] (high to low).
+    For cases where the user forgot their own address or typed it wrong.
     """
     if isinstance(paths, str):
         paths = [paths]
@@ -874,7 +874,7 @@ def scan_top_addresses(paths, top=20, progress=None, cancel=None):
 
 
 def find_mbox_files(max_depth=4, extra_roots=None):
-    """Sık kullanılan klasörlerde .mbox dosyalarını arar (GUI 'Arşivi bul' için)."""
+    """Searches common folders for .mbox files (for the GUI 'Find archive' button)."""
     home = os.path.expanduser("~")
     roots = [home, os.path.join(home, "Desktop"), os.path.join(home, "Downloads"),
              os.path.join(home, "Documents"), os.path.join(home, "OneDrive")]
@@ -909,32 +909,32 @@ def find_mbox_files(max_depth=4, extra_roots=None):
 
 
 # ---------------------------------------------------------------------------
-# Komut satırı arayüzü
+# Command-line interface
 # ---------------------------------------------------------------------------
 
 def main(argv=None) -> int:
-    default_out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cikti")
+    default_out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
     ap = argparse.ArgumentParser(
-        description="Büyük .mbox arşivinden yalnızca size ait (gelen + giden) mesajları ayıklar.")
-    ap.add_argument("mbox", nargs="+", help="Taranacak .mbox dosyası/dosyaları")
+        description="Extracts only your own messages (received + sent) from a large .mbox archive.")
+    ap.add_argument("mbox", nargs="+", help=".mbox file(s) to scan")
     ap.add_argument("-a", "--address", action="append", default=[],
-                    help="Kendi e-posta adresiniz. Birden fazla adres için tekrarlayın veya virgülle yazın.")
-    ap.add_argument("-f", "--addresses-file", help="Her satırda bir adres bulunan metin dosyası")
-    ap.add_argument("-o", "--output", default=default_out, help="Çıktı klasörü (varsayılan: ./cikti)")
+                    help="Your e-mail address. Repeat or separate with commas for multiple addresses.")
+    ap.add_argument("-f", "--addresses-file", help="Text file with one address per line")
+    ap.add_argument("-o", "--output", default=default_out, help="Output folder (default: ./output)")
     ap.add_argument("--format", default="eml,mbox,xlsx,html",
-                    help="Çıktı biçimleri, virgülle: eml,mbox,xlsx,html (varsayılan hepsi; "
-                         "csv ve rapor.txt her zaman yazılır)")
+                    help="Output formats, comma-separated: eml,mbox,xlsx,html (default: all; "
+                         "csv and report.txt are always written)")
     ap.add_argument("--suggest", action="store_true",
-                    help="Filtreleme yapmadan arşivde en sık görülen adresleri listele (kendi adresinizi bulmak için)")
+                    help="List the most frequent addresses in the archive without filtering (to find your own address)")
     ap.add_argument("--no-dedupe", action="store_true",
-                    help="Message-ID'ye göre yinelenen mesajları atma (varsayılan: atar)")
-    ap.add_argument("--quiet", action="store_true", help="İlerleme satırını yazma")
+                    help="Do not skip duplicate messages by Message-ID (default: skip)")
+    ap.add_argument("--quiet", action="store_true", help="Do not write the progress line")
     ap.add_argument("--version", action="version", version="mbox_filter " + __version__)
     args = ap.parse_args(argv)
 
     for p in args.mbox:
         if not os.path.isfile(p):
-            ap.error("Dosya bulunamadı: %s" % p)
+            ap.error("File not found: %s" % p)
 
     if args.suggest:
         prog = (lambda info: None) if args.quiet else None
@@ -942,7 +942,7 @@ def main(argv=None) -> int:
             cands = scan_top_addresses(args.mbox, top=30, progress=prog)
         except KeyboardInterrupt:
             return 130
-        print("\nArşivde en sık görülen adresler (gönderen / alıcı / toplam):")
+        print("\nMost frequent addresses in the archive (sender / recipient / total):")
         for c in cands:
             print("  %-48s  %7d / %7d / %7d" % (c["address"], c["from"], c["to"], c["total"]))
         return 0
@@ -958,7 +958,7 @@ def main(argv=None) -> int:
                 if x not in addresses:
                     addresses.append(x)
     if not addresses:
-        ap.error("En az bir e-posta adresi gerekli: -a adres@ornek.com veya --addresses-file dosya.txt")
+        ap.error("At least one e-mail address is required: -a you@example.com or --addresses-file file.txt")
 
     formats = tuple(x.strip() for x in args.format.split(",") if x.strip())
     prog_cb = (lambda info: None) if args.quiet else None
@@ -967,23 +967,23 @@ def main(argv=None) -> int:
         stats = filter_mbox(args.mbox, addresses, args.output, formats=formats,
                             dedupe=not args.no_dedupe, progress=prog_cb)
     except KeyboardInterrupt:
-        print("\nİptal edildi.", file=sys.stderr)
+        print("\nCancelled.", file=sys.stderr)
         return 130
     except Exception as exc:
-        print("\nHata: %s" % exc, file=sys.stderr)
+        print("\nError: %s" % exc, file=sys.stderr)
         return 1
 
-    print("\nTamamlandı." if not stats.cancelled else "\nİptal edildi.")
-    print("  Taranan mesaj        : %s" % format(stats.total_messages, ","))
-    print("  Eşleşen (tekil)      : %s  (giden: %s, gelen: %s, yinelenen atlanan: %s)"
+    print("\nCompleted." if not stats.cancelled else "\nCancelled.")
+    print("  Messages scanned     : %s" % format(stats.total_messages, ","))
+    print("  Matched (unique)     : %s  (sent: %s, received: %s, duplicates skipped: %s)"
           % (format(stats.unique, ","), format(stats.sent, ","),
              format(stats.received, ","), format(stats.duplicates, ",")))
-    print("  Yazılan .eml         : %s" % format(stats.eml_written, ","))
-    print("  Yazılan mbox mesajı  : %s (%s)" % (format(stats.mbox_written, ","),
+    print("  .eml files written   : %s" % format(stats.eml_written, ","))
+    print("  mbox messages written: %s (%s)" % (format(stats.mbox_written, ","),
                                                _human_size(stats.mbox_bytes)))
-    print("  Süre                 : %.1f sn" % stats.elapsed)
-    print("  Çıktı klasörü        : %s" % os.path.abspath(args.output))
-    print("  Liste dosyaları      : liste.xlsx, index.csv, index.html, rapor.txt")
+    print("  Duration             : %.1f s" % stats.elapsed)
+    print("  Output folder        : %s" % os.path.abspath(args.output))
+    print("  List files           : list.xlsx, index.csv, index.html, report.txt")
     return 0 if not stats.cancelled else 130
 
 

@@ -1,8 +1,8 @@
-# Çıktılar ve kişisel veriler
-cikti/
+# Outputs and personal data
+output/
 *.mbox
 *.eml
-ayarlar.json
+settings.json
 
 # Python
 __pycache__/
@@ -11,13 +11,13 @@ __pycache__/
 .venv/
 venv/
 
-# Editör / işletim sistemi
+# Editor / operating system
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 
-# Derleme çıktıları (release varlıkları GitHub Releases'e yüklenir)
+# Build outputs (release assets are uploaded to GitHub Releases)
 build/
 dist/
 dist_release/

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Mail Export — Grafik arayüz (Windows 11 / Tkinter)
+Mail Export — graphical interface (Windows 11 / Tkinter)
 
-Büyük bir .mbox arşivini tarayıp yalnızca size ait (gelen + giden) mesajları
-ayıklar. Çekirdek motor: mbox_filter.py (aynı klasörde olmalıdır).
+Scans a large .mbox archive and extracts only your own messages (received + sent).
+Core engine: mbox_filter.py (must live in the same folder).
 """
 
 import json
@@ -20,11 +20,11 @@ from tkinter.scrolledtext import ScrolledText
 import mbox_filter
 
 APP_VERSION = "1.0.0"
-APP_TITLE = "Mail Export — MBOX Filtreleyici  v%s" % APP_VERSION
+APP_TITLE = "Mail Export — MBOX Filter  v%s" % APP_VERSION
 FROZEN = getattr(sys, "frozen", False)
 
 if FROZEN:
-    # PyInstaller .exe: çalıştırılabilir dosyanın bulunduğu klasör
+    # PyInstaller .exe: the folder containing the executable
     APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
     RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 else:
@@ -40,7 +40,7 @@ def resource_path(name):
 def _writable_dir(path):
     try:
         os.makedirs(path, exist_ok=True)
-        probe = os.path.join(path, ".yazma_testi.tmp")
+        probe = os.path.join(path, ".write_test.tmp")
         with open(probe, "w") as f:
             f.write("x")
         os.remove(probe)
@@ -49,16 +49,16 @@ def _writable_dir(path):
         return False
 
 
-# Ayarlar ve varsayılan çıktı: exe/script klasörü yazılabilirse orada (taşınabilir),
-# değilse (ör. Program Files) %APPDATA%\MailExport altında tutulur.
+# Settings and default output: keep them next to the exe/script when that folder
+# is writable (portable); otherwise (e.g. Program Files) under %APPDATA%\MailExport.
 if _writable_dir(APP_DIR):
     DATA_DIR = APP_DIR
 else:
     DATA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "MailExport")
     os.makedirs(DATA_DIR, exist_ok=True)
 
-SETTINGS_PATH = os.path.join(DATA_DIR, "ayarlar.json")
-DEFAULT_OUT = os.path.join(DATA_DIR, "cikti")
+SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
+DEFAULT_OUT = os.path.join(DATA_DIR, "output")
 
 
 def human_size(n):
@@ -75,10 +75,10 @@ def human_time(sec):
     h, rem = divmod(sec, 3600)
     m, s = divmod(rem, 60)
     if h:
-        return "%d sa %02d dk" % (h, m)
+        return "%dh %02dm" % (h, m)
     if m:
-        return "%d dk %02d sn" % (m, s)
-    return "%d sn" % s
+        return "%dm %02ds" % (m, s)
+    return "%ds" % s
 
 
 class App(tk.Tk):
@@ -115,14 +115,14 @@ class App(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(200, self._poll)
 
-    # ------------------------------------------------------------------ arayüz
+    # ------------------------------------------------------------------ UI
     def _build_ui(self):
         pad = {"padx": 10, "pady": 4}
         main = ttk.Frame(self)
         main.pack(fill="both", expand=True, padx=6, pady=6)
 
-        # --- Girdi çerçevesi
-        box = ttk.LabelFrame(main, text="1) Ayarlar")
+        # --- Input frame
+        box = ttk.LabelFrame(main, text="1) Settings")
         box.pack(fill="x", padx=4, pady=4)
 
         self.var_mbox = tk.StringVar()
@@ -134,68 +134,68 @@ class App(tk.Tk):
         self.var_dedupe = tk.BooleanVar(value=True)
 
         row = 0
-        ttk.Label(box, text="MBOX dosyası:").grid(row=row, column=0, sticky="w", **pad)
+        ttk.Label(box, text="MBOX file:").grid(row=row, column=0, sticky="w", **pad)
         e1 = ttk.Entry(box, textvariable=self.var_mbox)
         e1.grid(row=row, column=1, sticky="ew", **pad)
         f1 = ttk.Frame(box)
         f1.grid(row=row, column=2, sticky="e", **pad)
-        ttk.Button(f1, text="Gözat...", command=self._pick_mbox).pack(side="left")
-        ttk.Button(f1, text="Arşivi bul", command=self._find_mbox).pack(side="left", padx=(6, 0))
+        ttk.Button(f1, text="Browse...", command=self._pick_mbox).pack(side="left")
+        ttk.Button(f1, text="Find archive", command=self._find_mbox).pack(side="left", padx=(6, 0))
 
         row += 1
-        ttk.Label(box, text="E-posta adreslerim:").grid(row=row, column=0, sticky="nw", **pad)
+        ttk.Label(box, text="My e-mail addresses:").grid(row=row, column=0, sticky="nw", **pad)
         self.txt_addrs = tk.Text(box, height=3, wrap="word", font=("Segoe UI", 10))
         self.txt_addrs.grid(row=row, column=1, sticky="ew", **pad)
-        ttk.Button(box, text="Adreslerimi bul\n(arşivden)", command=self._suggest_addresses)\
+        ttk.Button(box, text="Find my addresses\n(from archive)", command=self._suggest_addresses)\
             .grid(row=row, column=2, sticky="nsew", **pad)
-        ttk.Label(box, text="(Birden fazla adresinizi satır satır veya virgülle yazın. "
-                            "Örn: ad.soyad@gmail.com — 'Ad <ad@site.com>' biçimi de kabul edilir.)",
+        ttk.Label(box, text="(Enter multiple addresses one per line or comma-separated. "
+                            "E.g. first.last@gmail.com — the 'Name <name@site.com>' format is also accepted.)",
                   foreground="#666").grid(row=row + 1, column=1, columnspan=2, sticky="w", padx=10)
 
         row += 2
-        ttk.Label(box, text="Çıktı klasörü:").grid(row=row, column=0, sticky="w", **pad)
+        ttk.Label(box, text="Output folder:").grid(row=row, column=0, sticky="w", **pad)
         ttk.Entry(box, textvariable=self.var_out).grid(row=row, column=1, sticky="ew", **pad)
-        ttk.Button(box, text="Gözat...", command=self._pick_out).grid(row=row, column=2, sticky="w", **pad)
+        ttk.Button(box, text="Browse...", command=self._pick_out).grid(row=row, column=2, sticky="w", **pad)
 
         row += 1
         opt = ttk.Frame(box)
         opt.grid(row=row, column=0, columnspan=3, sticky="w", padx=10, pady=6)
-        ttk.Checkbutton(opt, text="liste.xlsx (Excel listesi)",
+        ttk.Checkbutton(opt, text="list.xlsx (Excel list)",
                         variable=self.var_xlsx).pack(side="left", padx=(0, 14))
-        ttk.Checkbutton(opt, text="index.html (web listesi)",
+        ttk.Checkbutton(opt, text="index.html (web list)",
                         variable=self.var_html).pack(side="left", padx=(0, 14))
-        ttk.Checkbutton(opt, text=".eml dosyaları (her mail ayrı)",
+        ttk.Checkbutton(opt, text=".eml files (one per message)",
                         variable=self.var_eml).pack(side="left", padx=(0, 14))
-        ttk.Checkbutton(opt, text="filtrelenmis.mbox",
+        ttk.Checkbutton(opt, text="filtered.mbox",
                         variable=self.var_mbox_out).pack(side="left", padx=(0, 14))
-        ttk.Checkbutton(opt, text="Yinelenenleri atla",
+        ttk.Checkbutton(opt, text="Skip duplicates",
                         variable=self.var_dedupe).pack(side="left")
 
         box.columnconfigure(1, weight=1)
 
-        # --- İşlem çerçevesi
-        box2 = ttk.LabelFrame(main, text="2) İşlem")
+        # --- Action frame
+        box2 = ttk.LabelFrame(main, text="2) Run")
         box2.pack(fill="x", padx=4, pady=4)
 
-        self.btn_start = ttk.Button(box2, text="Filtrelemeyi Başlat", command=self._start)
+        self.btn_start = ttk.Button(box2, text="Start filtering", command=self._start)
         self.btn_start.pack(side="left", padx=10, pady=8)
-        self.btn_cancel = ttk.Button(box2, text="İptal", command=self._do_cancel, state="disabled")
+        self.btn_cancel = ttk.Button(box2, text="Cancel", command=self._do_cancel, state="disabled")
         self.btn_cancel.pack(side="left", padx=(0, 10), pady=8)
-        self.btn_open = ttk.Button(box2, text="Çıktı klasörünü aç", command=self._open_out, state="disabled")
+        self.btn_open = ttk.Button(box2, text="Open output folder", command=self._open_out, state="disabled")
         self.btn_open.pack(side="left", padx=(0, 10), pady=8)
 
         self.pbar = ttk.Progressbar(box2, mode="determinate", maximum=100)
         self.pbar.pack(fill="x", padx=10, pady=(2, 4))
-        self.lbl_status = ttk.Label(box2, text="Hazır. MBOX dosyanızı seçin ve e-posta adreslerinizi yazın.")
+        self.lbl_status = ttk.Label(box2, text="Ready. Choose your MBOX file and enter your e-mail addresses.")
         self.lbl_status.pack(anchor="w", padx=10, pady=(0, 8))
 
-        # --- Günlük
-        box3 = ttk.LabelFrame(main, text="Günlük")
+        # --- Log
+        box3 = ttk.LabelFrame(main, text="Log")
         box3.pack(fill="both", expand=True, padx=4, pady=4)
         self.log = ScrolledText(box3, height=10, state="disabled", font=("Consolas", 9))
         self.log.pack(fill="both", expand=True, padx=6, pady=6)
 
-    # --------------------------------------------------------------- ayarlar
+    # --------------------------------------------------------------- settings
     def _load_settings(self):
         try:
             with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
@@ -231,19 +231,19 @@ class App(tk.Tk):
         except Exception:
             pass
 
-    # ---------------------------------------------------------------- eylemler
+    # ---------------------------------------------------------------- actions
     def _pick_mbox(self):
         initial = os.path.dirname(self.var_mbox.get()) if self.var_mbox.get() else SCRIPT_DIR
         p = filedialog.askopenfilename(
-            title="MBOX arşivini seçin",
+            title="Select the MBOX archive",
             initialdir=initial if os.path.isdir(initial) else SCRIPT_DIR,
-            filetypes=[("MBOX dosyaları", "*.mbox"), ("Tüm dosyalar", "*.*")])
+            filetypes=[("MBOX files", "*.mbox"), ("All files", "*.*")])
         if p:
             self.var_mbox.set(os.path.normpath(p))
 
     def _pick_out(self):
         initial = self.var_out.get() or SCRIPT_DIR
-        p = filedialog.askdirectory(title="Çıktı klasörünü seçin",
+        p = filedialog.askdirectory(title="Select the output folder",
                                     initialdir=initial if os.path.isdir(initial) else SCRIPT_DIR)
         if p:
             self.var_out.set(os.path.normpath(p))
@@ -260,18 +260,18 @@ class App(tk.Tk):
             try:
                 os.startfile(target)  # type: ignore[attr-defined]
             except Exception as exc:
-                messagebox.showerror(APP_TITLE, "Klasör açılamadı: %s" % exc)
+                messagebox.showerror(APP_TITLE, "Could not open the folder: %s" % exc)
 
     def _start(self):
         if self._running:
             return
         mbox = self.var_mbox.get().strip().strip('"')
         if not mbox or not os.path.isfile(mbox):
-            messagebox.showwarning(APP_TITLE, "Lütfen geçerli bir MBOX dosyası seçin.")
+            messagebox.showwarning(APP_TITLE, "Please select a valid MBOX file.")
             return
         addrs = mbox_filter.parse_address_list(self.txt_addrs.get("1.0", "end"))
         if not addrs:
-            messagebox.showwarning(APP_TITLE, "Lütfen en az bir e-posta adresi yazın.")
+            messagebox.showwarning(APP_TITLE, "Please enter at least one e-mail address.")
             return
         out = self.var_out.get().strip().strip('"') or DEFAULT_OUT
         formats = []
@@ -284,7 +284,7 @@ class App(tk.Tk):
         if self.var_html.get():
             formats.append("html")
         if not formats:
-            messagebox.showwarning(APP_TITLE, "En az bir çıktı türü seçmelisiniz.")
+            messagebox.showwarning(APP_TITLE, "You must select at least one output type.")
             return
         dedupe = self.var_dedupe.get()
 
@@ -292,7 +292,7 @@ class App(tk.Tk):
         try:
             os.makedirs(out, exist_ok=True)
         except Exception as exc:
-            messagebox.showerror(APP_TITLE, "Çıktı klasörü oluşturulamadı:\n%s" % exc)
+            messagebox.showerror(APP_TITLE, "Could not create the output folder:\n%s" % exc)
             return
 
         self._running = True
@@ -305,12 +305,12 @@ class App(tk.Tk):
         self.btn_start.configure(state="disabled")
         self.btn_cancel.configure(state="normal")
         self.btn_open.configure(state="disabled")
-        self.lbl_status.configure(text="Taranıyor...")
+        self.lbl_status.configure(text="Scanning...")
         self._log("=" * 70)
-        self._log("Başladı: %s" % time.strftime("%Y-%m-%d %H:%M:%S"))
-        self._log("Arşiv  : %s (%s)" % (mbox, human_size(os.path.getsize(mbox))))
-        self._log("Adres  : %s" % ", ".join(addrs))
-        self._log("Çıktı  : %s  [%s]" % (out, ", ".join(formats)))
+        self._log("Started: %s" % time.strftime("%Y-%m-%d %H:%M:%S"))
+        self._log("Archive : %s (%s)" % (mbox, human_size(os.path.getsize(mbox))))
+        self._log("Address : %s" % ", ".join(addrs))
+        self._log("Output  : %s  [%s]" % (out, ", ".join(formats)))
 
         t = threading.Thread(target=self._worker, args=(mbox, addrs, out, tuple(formats), dedupe),
                              daemon=True)
@@ -328,22 +328,22 @@ class App(tk.Tk):
             self._result = ("error", "%s: %s" % (type(exc).__name__, exc))
 
     def _on_progress(self, info):
-        # Çalışan iş parçacığından çağrılır; yalnızca atama yapılır (thread-safe).
+        # Called from the worker thread; assignment only (thread-safe).
         self._progress = info
 
     def _do_cancel(self):
         if self._running:
             self._cancel.set()
             self.btn_cancel.configure(state="disabled")
-            self.lbl_status.configure(text="İptal ediliyor...")
+            self.lbl_status.configure(text="Cancelling...")
 
-    # --------------------------------------------------- arşivden adres bulma
+    # --------------------------------------------------- find addresses in archive
     def _suggest_addresses(self):
         if self._running:
             return
         mbox = self.var_mbox.get().strip().strip('"')
         if not mbox or not os.path.isfile(mbox):
-            messagebox.showwarning(APP_TITLE, "Önce MBOX dosyasını seçin.")
+            messagebox.showwarning(APP_TITLE, "Select the MBOX file first.")
             return
         self._running = True
         self._task = "scan"
@@ -353,7 +353,7 @@ class App(tk.Tk):
         self.pbar["value"] = 0
         self.btn_start.configure(state="disabled")
         self.btn_cancel.configure(state="normal")
-        self.lbl_status.configure(text="Adresler taranıyor...")
+        self.lbl_status.configure(text="Scanning addresses...")
         threading.Thread(target=self._scan_worker, args=(mbox,), daemon=True).start()
 
     def _scan_worker(self, mbox):
@@ -369,15 +369,15 @@ class App(tk.Tk):
 
     def _show_suggest_dialog(self, cands):
         if not cands:
-            messagebox.showinfo(APP_TITLE, "Arşivde adres bulunamadı.")
+            messagebox.showinfo(APP_TITLE, "No addresses found in the archive.")
             return
         existing = set(mbox_filter.parse_address_list(self.txt_addrs.get("1.0", "end")))
         dlg = tk.Toplevel(self)
-        dlg.title("Adreslerimi bul")
+        dlg.title("Find my addresses")
         dlg.geometry("560x460")
         dlg.transient(self)
         dlg.grab_set()
-        ttk.Label(dlg, text="Arşivde en sık görülen adresler. Size ait olanları işaretleyin:",
+        ttk.Label(dlg, text="Most frequent addresses in the archive. Tick the ones that belong to you:",
                   padding=10).pack(anchor="w")
         frm = ttk.Frame(dlg)
         frm.pack(fill="both", expand=True, padx=10)
@@ -394,10 +394,10 @@ class App(tk.Tk):
         checks = []
         for i, c in enumerate(cands[:15]):
             var_c = tk.BooleanVar(value=(i == 0 and c["address"] not in existing))
-            txt = "%-42s  gönderen: %d   alıcı: %d   toplam: %d" % (
+            txt = "%-42s  sender: %d   recipient: %d   total: %d" % (
                 c["address"], c["from"], c["to"], c["total"])
             if c["address"] in existing:
-                txt += "   (listede var)"
+                txt += "   (already in list)"
             ttk.Checkbutton(inner, text=txt, variable=var_c).pack(anchor="w", pady=2)
             checks.append((c["address"], var_c))
 
@@ -413,10 +413,10 @@ class App(tk.Tk):
                 self.txt_addrs.insert("1.0", new)
             dlg.destroy()
 
-        ttk.Button(btns, text="Seçilenleri ekle", command=add_selected).pack(side="right")
-        ttk.Button(btns, text="Vazgeç", command=dlg.destroy).pack(side="right", padx=(0, 8))
+        ttk.Button(btns, text="Add selected", command=add_selected).pack(side="right")
+        ttk.Button(btns, text="Cancel", command=dlg.destroy).pack(side="right", padx=(0, 8))
 
-    # ------------------------------------------------------- arşivi otomatik bul
+    # ------------------------------------------------------- auto-find archive
     def _find_mbox(self):
         if self._running:
             return
@@ -426,7 +426,7 @@ class App(tk.Tk):
         self._progress = None
         self._find_result = None
         self.btn_start.configure(state="disabled")
-        self.lbl_status.configure(text="Bilgisayarda .mbox dosyaları aranıyor...")
+        self.lbl_status.configure(text="Searching the computer for .mbox files...")
         threading.Thread(target=self._find_worker, daemon=True).start()
 
     def _find_worker(self):
@@ -437,18 +437,18 @@ class App(tk.Tk):
 
     def _show_find_dialog(self, found):
         if not found:
-            messagebox.showinfo(APP_TITLE, "Bilgisayarda .mbox dosyası bulunamadı.\n"
-                                           "Dosyayı 'Gözat...' ile elle seçebilirsiniz.")
+            messagebox.showinfo(APP_TITLE, "No .mbox files found on the computer.\n"
+                                           "You can pick the file manually with 'Browse...'.")
             return
         if len(found) == 1:
             self.var_mbox.set(os.path.normpath(found[0]))
             return
         dlg = tk.Toplevel(self)
-        dlg.title("Bulunan .mbox dosyaları")
+        dlg.title("Found .mbox files")
         dlg.geometry("760x380")
         dlg.transient(self)
         dlg.grab_set()
-        ttk.Label(dlg, text="Bir arşiv seçin (çift tıklayın):", padding=10).pack(anchor="w")
+        ttk.Label(dlg, text="Choose an archive (double-click):", padding=10).pack(anchor="w")
         lb = tk.Listbox(dlg, font=("Segoe UI", 9))
         lb.pack(fill="both", expand=True, padx=10)
         for p in found[:200]:
@@ -465,7 +465,7 @@ class App(tk.Tk):
                 dlg.destroy()
 
         lb.bind("<Double-Button-1>", choose)
-        ttk.Button(dlg, text="Seç", command=choose).pack(pady=8)
+        ttk.Button(dlg, text="Select", command=choose).pack(pady=8)
 
     def _poll(self):
         if self._running:
@@ -479,14 +479,14 @@ class App(tk.Tk):
                 speed = info.get("speed_mb_s") or 0.0
                 eta = ""
                 if speed > 0.05 and total > done:
-                    eta = " | kalan ~%s" % human_time((total - done) / (speed * 1048576.0))
+                    eta = " | ETA ~%s" % human_time((total - done) / (speed * 1048576.0))
                 if self._task == "scan":
                     self.lbl_status.configure(
-                        text="Adresler taranıyor: %%%.0f | %s / %s | %.1f MB/s%s"
+                        text="Scanning addresses: %%%.0f | %s / %s | %.1f MB/s%s"
                              % (pct, human_size(done), human_size(total), speed, eta))
                 else:
                     self.lbl_status.configure(
-                        text="%%%5.1f  |  %s / %s  |  mesaj: %s  |  eşleşen: %s  |  %.1f MB/s%s"
+                        text="%%%5.1f  |  %s / %s  |  messages: %s  |  matched: %s  |  %.1f MB/s%s"
                              % (pct, human_size(done), human_size(total),
                                 format(info.get("messages", 0), ","),
                                 format(info.get("matched", 0), ","), speed, eta))
@@ -504,11 +504,11 @@ class App(tk.Tk):
                     self._task = None
                     self.btn_start.configure(state="normal")
                     self.btn_cancel.configure(state="disabled")
-                    self.lbl_status.configure(text="Adres taraması tamamlandı.")
+                    self.lbl_status.configure(text="Address scan completed.")
                     if res[0] == "ok":
                         self._show_suggest_dialog(res[1])
                     elif res[0] == "error":
-                        messagebox.showerror(APP_TITLE, "Adres taraması hatası:\n\n%s" % res[1])
+                        messagebox.showerror(APP_TITLE, "Address scan error:\n\n%s" % res[1])
             elif self._task == "find":
                 res = self._find_result
                 if res is not None:
@@ -517,11 +517,11 @@ class App(tk.Tk):
                     self._task = None
                     self.btn_start.configure(state="normal")
                     self.btn_cancel.configure(state="disabled")
-                    self.lbl_status.configure(text="Hazır.")
+                    self.lbl_status.configure(text="Ready.")
                     if res[0] == "ok":
                         self._show_find_dialog(res[1])
                     else:
-                        messagebox.showerror(APP_TITLE, "Arama hatası:\n\n%s" % res[1])
+                        messagebox.showerror(APP_TITLE, "Search error:\n\n%s" % res[1])
         self.after(200, self._poll)
 
     def _finish(self, status, payload):
@@ -532,45 +532,45 @@ class App(tk.Tk):
         if status == "ok":
             st = payload
             self.pbar["value"] = 100
-            self.lbl_status.configure(text="Tamamlandı. Eşleşen tekil mesaj: %s"
+            self.lbl_status.configure(text="Completed. Unique matched messages: %s"
                                            % format(st.unique, ","))
             self._log("")
-            self._log("TAMAMLANDI  (%.1f sn, ortalama %.1f MB/s)"
+            self._log("COMPLETED  (%.1f s, average %.1f MB/s)"
                       % (st.elapsed, (st.bytes_in / 1048576.0 / st.elapsed) if st.elapsed > 0.01 else 0.0))
-            self._log("  Taranan mesaj         : %s" % format(st.total_messages, ","))
-            self._log("  Eşleşen (gelen+giden) : %s" % format(st.matched, ","))
-            self._log("    Giden               : %s" % format(st.sent, ","))
-            self._log("    Gelen               : %s" % format(st.received, ","))
-            self._log("  Yinelenen (atlanan)   : %s" % format(st.duplicates, ","))
-            self._log("  Yazılan .eml          : %s" % format(st.eml_written, ","))
-            self._log("  Yazılan mbox mesajı   : %s (%s)"
+            self._log("  Messages scanned      : %s" % format(st.total_messages, ","))
+            self._log("  Matched (received+sent): %s" % format(st.matched, ","))
+            self._log("    Sent                 : %s" % format(st.sent, ","))
+            self._log("    Received             : %s" % format(st.received, ","))
+            self._log("  Duplicates (skipped)  : %s" % format(st.duplicates, ","))
+            self._log("  .eml files written    : %s" % format(st.eml_written, ","))
+            self._log("  mbox messages written : %s (%s)"
                       % (format(st.mbox_written, ","), human_size(st.mbox_bytes)))
-            self._log("  Çıktı klasörü         : %s" % self._last_out)
-            self._log("  Listeler              : liste.xlsx, index.csv, index.html, rapor.txt")
+            self._log("  Output folder         : %s" % self._last_out)
+            self._log("  List files            : list.xlsx, index.csv, index.html, report.txt")
             self.btn_open.configure(state="normal")
             if st.unique == 0:
                 messagebox.showwarning(
                     APP_TITLE,
-                    "Hiç eşleşen mail bulunamadı.\n\nYazdığınız adres doğru mu? "
-                    "'Adreslerimi bul (arşivden)' düğmesiyle arşivde geçen adresleri görebilirsiniz.\n"
-                    "Ayrıntılar rapor.txt içinde.")
+                    "No matching messages found.\n\nIs the address you typed correct? "
+                    "Use the 'Find my addresses (from archive)' button to see addresses in the archive.\n"
+                    "Details are in report.txt.")
             elif messagebox.askyesno(APP_TITLE,
-                                     "Filtreleme tamamlandı.\n\nEşleşen tekil mesaj: %s\nÇıktı klasörü:\n%s\n\nKlasörü şimdi açmak ister misiniz?"
+                                     "Filtering completed.\n\nUnique matched messages: %s\nOutput folder:\n%s\n\nOpen the folder now?"
                                      % (format(st.unique, ","), self._last_out)):
                 self._open_out()
         elif status == "cancelled":
-            self.lbl_status.configure(text="İptal edildi. Kısmi çıktılar klasörde duruyor.")
-            self._log("İPTAL EDİLDİ — kısmi çıktılar: %s" % self._last_out)
+            self.lbl_status.configure(text="Cancelled. Partial outputs remain in the folder.")
+            self._log("CANCELLED — partial outputs: %s" % self._last_out)
             if os.path.isdir(self._last_out or ""):
                 self.btn_open.configure(state="normal")
         else:
-            self.lbl_status.configure(text="Hata oluştu.")
-            self._log("HATA: %s" % payload)
-            messagebox.showerror(APP_TITLE, "İşlem sırasında hata oluştu:\n\n%s" % payload)
+            self.lbl_status.configure(text="An error occurred.")
+            self._log("ERROR: %s" % payload)
+            messagebox.showerror(APP_TITLE, "An error occurred during the operation:\n\n%s" % payload)
 
     def _on_close(self):
         if self._running:
-            if not messagebox.askyesno(APP_TITLE, "İşlem devam ediyor. Yine de kapatılsın mı?"):
+            if not messagebox.askyesno(APP_TITLE, "An operation is still running. Close anyway?"):
                 return
             self._cancel.set()
         self._save_settings()
@@ -578,7 +578,7 @@ class App(tk.Tk):
 
 
 def _selftest():
-    """--selftest: arayüz açmadan motoru küçük bir örnekle dener (paket doğrulaması)."""
+    """--selftest: exercises the engine on a tiny sample without opening the UI (package check)."""
     import shutil
     import tempfile
     tmp = tempfile.mkdtemp(prefix="mailexport_selftest_")
@@ -593,7 +593,7 @@ def _selftest():
                                      formats=("eml", "mbox", "xlsx", "html"),
                                      progress=lambda i: None)
         ok = (st.unique == 1 and st.received == 1
-              and os.path.isfile(os.path.join(out, "liste.xlsx"))
+              and os.path.isfile(os.path.join(out, "list.xlsx"))
               and os.path.isfile(os.path.join(out, "index.html")))
         return 0 if ok else 2
     except Exception:
@@ -605,7 +605,7 @@ def _selftest():
 def main():
     if "--selftest" in sys.argv:
         sys.exit(_selftest())
-    # Yüksek DPI ekranlarda net görünüm (Windows)
+    # Crisp rendering on high-DPI screens (Windows)
     if sys.platform == "win32":
         try:
             import ctypes
